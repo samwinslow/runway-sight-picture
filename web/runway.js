@@ -24,7 +24,7 @@
       options: [['ALONG_FT', 'Distance'], ['H_FT', 'Height'], ['GS_DEG', 'Glidepath']],
       help: 'Choose which of eye height, glidepath angle and along-track distance is calculated from the other two.' },
     { group: 'Eye & approach', key: 'H_FT', label: 'Eye height', unit: 'ft', def: 100, min: 1, max: 20000, step: 1, log: true,
-      help: 'Eye height above the runway plane.' },
+      help: 'Eye height above TDZE (touchdown zone elevation: highest point of the first 3,000 ft of runway).' },
     { group: 'Eye & approach', key: 'GS_DEG', label: 'Glidepath angle', unit: '°', def: 3.0, min: 0.1, max: 15, step: 0.1,
       help: 'Angle from the aim point up to the eye. Height = (distance + aim point) × tan(glidepath).' },
     { group: 'Eye & approach', key: 'ALONG_FT', label: 'Along-track distance', unit: 'ft',
@@ -50,6 +50,8 @@
 
     { group: 'Runway', key: 'RWY_LEN', label: 'Length', unit: 'ft', def: 5000, min: 500, max: 20000, step: 10 },
     { group: 'Runway', key: 'RWY_WID', label: 'Width', unit: 'ft', def: 75, min: 10, max: 400, step: 1 },
+    { group: 'Runway', key: 'SLOPE_PCT', label: 'Slope', unit: '%', def: 0, min: -10, max: 10, step: 0.1,
+      help: 'Longitudinal gradient, ft per 100 ft. Positive = runway rises away from the approach end.' },
 
     { group: 'Centerline', key: 'CL_WID', label: 'Stripe width', unit: 'ft', def: 3.0, min: 0.25, max: 20, step: 0.25 },
     { group: 'Centerline', key: 'CL_LEN', label: 'Stripe length', unit: 'ft', def: 120, min: 5, max: 500, step: 1 },
@@ -57,8 +59,10 @@
     { group: 'Centerline', key: 'CL_DES_GAP', label: 'Gap after numbers', unit: 'ft', def: 30, min: 0, max: 500, step: 1,
       help: 'From the end of the numbers to the first stripe (same at both ends).' },
 
-    { group: 'Designator', key: 'DES_TEXT', label: 'Text', type: 'text', def: '36',
-      help: 'Digits 0–9 only.' },
+    { group: 'Designator', key: 'DES_TEXT', label: 'Approach end', type: 'text', def: '36',
+      help: 'Digits 0–9 only. Editing either end fills in the other with the reciprocal (±18).' },
+    { group: 'Designator', key: 'DES_TEXT_FAR', label: 'Opposite end', type: 'text', def: '18',
+      help: 'Drawn at the far end, rotated to read from the opposite direction. Leave empty for none.' },
     { group: 'Designator', key: 'DES_START', label: 'Start past threshold', unit: 'ft', def: 190, min: 0, max: 2000, step: 1,
       help: 'Threshold to near edge of the numbers (20 + 150 ft threshold bars + 20).' },
     { group: 'Designator', key: 'DES_HT', label: 'Digit height', unit: 'ft', def: 60, min: 5, max: 300, step: 1,
@@ -70,6 +74,44 @@
       help: 'Across the runway.' },
     { group: 'Designator', key: 'DES_STROKE_Z', label: 'Horizontal stroke thickness', unit: 'ft', def: 10, min: 0.25, max: 60, step: 0.25,
       help: 'Along the runway. Larger than the vertical width to offset foreshortening.' },
+
+    { group: 'Stripes and markings', key: 'RWY_TYPE', label: 'Runway type', type: 'choice', def: 'VISUAL',
+      options: [['VISUAL', 'Visual'], ['NONPRECISION', 'Nonprecision'], ['PRECISION', 'Precision']],
+      presets: {                    // choosing a type sets these; each can still be changed afterwards
+        VISUAL: { THR_MODE: 'OFF', TDZ_MODE: 'OFF', AIMPT_MODE: 'OFF' },
+        NONPRECISION: { THR_MODE: 'AUTO', TDZ_MODE: 'OFF', AIMPT_MODE: 'OFF' },
+        PRECISION: { THR_MODE: 'AUTO', TDZ_MODE: 'ON', AIMPT_MODE: 'ON' },
+      } },
+    // threshold stripes: Auto picks the count from runway width (60 ft: 4, 75: 6, 100: 8, 150: 12, 200: 16)
+    { group: 'Stripes and markings', key: 'THR_MODE', label: 'Threshold stripes', type: 'choice', def: 'OFF',
+      options: [['OFF', 'Off'], ['AUTO', 'Auto'], ['MANUAL', 'Manual']] },
+    { group: 'Stripes and markings', key: 'THR_COUNT', label: 'Stripe count', def: 6, min: 2, max: 40, step: 2, noSlider: true,
+      activeIf: P => P.THR_MODE === 'MANUAL' },
+    { group: 'Stripes and markings', key: 'THR_START_FT', label: 'Stripe start past threshold', unit: 'ft', def: 20, min: 0, max: 200, step: 1,
+      activeIf: P => P.THR_MODE !== 'OFF' },
+    { group: 'Stripes and markings', key: 'THR_LEN_FT', label: 'Stripe length', unit: 'ft', def: 150, min: 10, max: 400, step: 1,
+      activeIf: P => P.THR_MODE !== 'OFF' },
+    { group: 'Stripes and markings', key: 'THR_W_FT', label: 'Stripe width', unit: 'ft', def: 5.75, min: 0.5, max: 20, step: 0.25,
+      activeIf: P => P.THR_MODE !== 'OFF' },
+    { group: 'Stripes and markings', key: 'THR_GAP_FT', label: 'Stripe gap', unit: 'ft', def: 5.75, min: 0.5, max: 20, step: 0.25,
+      activeIf: P => P.THR_MODE !== 'OFF' },
+    { group: 'Stripes and markings', key: 'THR_CENTER_GAP_FT', label: 'Center gap', unit: 'ft', def: 11.5, min: 0, max: 40, step: 0.25,
+      activeIf: P => P.THR_MODE !== 'OFF' },
+    // touchdown zone bars every TDZ_INTERVAL_FT (3, aiming point, 2, 2, 1, 1 per side), and the
+    // aiming point's two bars. Lateral sizes scale with runway width (as drawn for 150 ft:
+    // 30 ft aiming bars and 6 ft TDZ bars 5 ft apart, inner edges 72 ft apart).
+    { group: 'Stripes and markings', key: 'TDZ_MODE', label: 'Touchdown zone', type: 'choice', def: 'OFF',
+      options: [['OFF', 'Off'], ['ON', 'On']] },
+    { group: 'Stripes and markings', key: 'AIMPT_MODE', label: 'Aiming point', type: 'choice', def: 'OFF',
+      options: [['OFF', 'Off'], ['ON', 'On']] },
+    { group: 'Stripes and markings', key: 'AIMPT_POS_FT', label: 'Aiming point start', unit: 'ft', def: 1000, min: 100, max: 3000, step: 10,
+      activeIf: P => P.AIMPT_MODE === 'ON' },
+    { group: 'Stripes and markings', key: 'AIMPT_LEN_FT', label: 'Aiming point length', unit: 'ft', def: 150, min: 20, max: 400, step: 1,
+      activeIf: P => P.AIMPT_MODE === 'ON' },
+    { group: 'Stripes and markings', key: 'TDZ_INTERVAL_FT', label: 'TDZ interval', unit: 'ft', def: 500, min: 100, max: 1000, step: 10,
+      activeIf: P => P.TDZ_MODE === 'ON' },
+    { group: 'Stripes and markings', key: 'TDZ_LEN_FT', label: 'TDZ bar length', unit: 'ft', def: 75, min: 10, max: 300, step: 1,
+      activeIf: P => P.TDZ_MODE === 'ON' },
 
     { group: 'Visual glidepath aid', key: 'VGSI_TYPE', label: 'Type', type: 'choice', def: 'OFF',
       options: [['OFF', 'Off'], ['PAPI', 'PAPI'], ['VASI', 'VASI']],
@@ -131,7 +173,17 @@
       }
       out[p.key] = v;
     }
+    if (!(input && Object.prototype.hasOwnProperty.call(input, 'DES_TEXT_FAR')))
+      out.DES_TEXT_FAR = reciprocal(out.DES_TEXT) ?? '';
     return out;
+  }
+
+  /** Opposite-end designator: heading/10 ± 18, wrapped to 1..36. Keeps a leading zero. */
+  function reciprocal(t) {
+    t = String(t);
+    if (!/^\d+$/.test(t) || +t < 1 || +t > 36) return null;
+    const r = (+t + 17) % 36 + 1;
+    return t.startsWith('0') ? String(r).padStart(2, '0') : String(r);
   }
 
   // ------------------------------------------------- python-compatible formatting
@@ -223,13 +275,27 @@
   }
 
   // ---------------------------------------------------------- approach geometry
-  // Eye height H, glidepath angle and along-track distance (eye -> threshold) are tied by
-  // H = (along + AIM_FT) * tan(glidepath). SOLVE_FOR names the one derived from the other two.
+  // Runway surface: elevation (ft, re: threshold) = SLOPE_PCT/100 × distance past threshold.
+  // TDZE = highest surface point in the first 3,000 ft. Eye height H is above TDZE.
+  // The glidepath passes through the aim point on the surface, so with k = elev(aim) − TDZE:
+  //   H = (along + AIM_FT) * tan(glidepath) + k.   SOLVE_FOR names the one derived.
   const BY_KEY = Object.fromEntries(PARAMS.map(p => [p.key, p]));
+  const TDZ_FT = 3000;
+  function surface(P) {
+    const s = P.SLOPE_PCT / 100;
+    const tdze = Math.max(0, s * Math.min(TDZ_FT, P.RWY_LEN));
+    return { s, tdze, k: s * P.AIM_FT - tdze };
+  }
   function resolveApproach(P, warnings) {
+    const { k } = surface(P);
     let H = P.H_FT, gs = P.GS_DEG, along = P.ALONG_FT, d_aim;
+    const above = () => {          // eye height above the aim point; must be positive
+      if (H - k > 0) return H - k;
+      warnings.push('Eye is not above the aim point; height raised to 1 ft above it.');
+      H = k + 1; return 1;
+    };
     if (P.SOLVE_FOR === 'ALONG_FT') {
-      d_aim = H / Math.tan(rad(gs));
+      d_aim = above() / Math.tan(rad(gs));
       along = d_aim - P.AIM_FT;
     } else {
       d_aim = along + P.AIM_FT;
@@ -237,17 +303,17 @@
         warnings.push('Along-track distance puts the eye at or past the aim point; moved to 1 ft before it.');
         d_aim = 1; along = d_aim - P.AIM_FT;
       }
-      if (P.SOLVE_FOR === 'H_FT') H = d_aim * Math.tan(rad(gs));
-      else gs = deg(Math.atan2(H, d_aim));
+      if (P.SOLVE_FOR === 'H_FT') H = d_aim * Math.tan(rad(gs)) + k;
+      else gs = deg(Math.atan2(above(), d_aim));
     }
-    const k = P.SOLVE_FOR, lim = BY_KEY[k];
-    const v = { H_FT: H, GS_DEG: gs, ALONG_FT: along }[k];
+    const key = P.SOLVE_FOR, lim = BY_KEY[key];
+    const v = { H_FT: H, GS_DEG: gs, ALONG_FT: along }[key];
     if (v < lim.min || v > lim.max) {
       const c = Math.min(lim.max, Math.max(lim.min, v));
       warnings.push(`Derived ${lim.label.toLowerCase()} (${pyG(v, 5)}${lim.unit === '°' ? '°' : ' ' + lim.unit}) is outside ${lim.min}–${lim.max}; clamped.`);
-      if (k === 'H_FT') { H = c; gs = deg(Math.atan2(H, d_aim)); }
-      else if (k === 'GS_DEG') { gs = c; d_aim = H / Math.tan(rad(gs)); along = d_aim - P.AIM_FT; }
-      else { along = c; d_aim = along + P.AIM_FT; gs = deg(Math.atan2(H, d_aim)); }
+      if (key === 'H_FT') { H = c; gs = deg(Math.atan2(above(), d_aim)); }
+      else if (key === 'GS_DEG') { gs = c; d_aim = above() / Math.tan(rad(gs)); along = d_aim - P.AIM_FT; }
+      else { along = c; d_aim = along + P.AIM_FT; gs = deg(Math.atan2(above(), d_aim)); }
     }
     return { H, gs, along, d_aim };
   }
@@ -256,7 +322,7 @@
   // Light units sit on the ground beside the runway. Each has a setting angle: it shows white
   // when the eye is above that angle (measured from the light to the eye) and red when below.
   const MIN = 1 / 60;   // one minute of arc, deg
-  function buildVgsi(P, d_thr, hw, eye, warnings) {
+  function buildVgsi(P, d_thr, hw, eye, elev, warnings) {
     if (P.VGSI_TYPE === 'OFF') return null;
     const n = Number(P.VGSI_LIGHTS), gs = P.VGSI_GS_DEG;
     const side = P.VGSI_SIDE === 'R' ? 1 : -1;
@@ -272,7 +338,8 @@
         for (let i = 0; i < per; i++) units.push({ x: xAt(i), z, set: gs + m * MIN, bar });
     }
     for (const u of units) {
-      u.eyeDeg = deg(Math.atan2(eye[1], Math.hypot(u.x - eye[0], u.z - eye[2])));
+      u.y = elev(u.z);
+      u.eyeDeg = deg(Math.atan2(eye[1] - u.y, Math.hypot(u.x - eye[0], u.z - eye[2])));
       u.white = u.eyeDeg > u.set;
       if (u.z <= eye[2]) warnings.push('The eye is past the visual glidepath lights.');
     }
@@ -307,7 +374,9 @@
     const rgt = [Math.cos(yaw), 0, -Math.sin(yaw)];
     const fwd = [hdg[0] * Math.cos(pitch), -Math.sin(pitch), hdg[2] * Math.cos(pitch)];
     const up = [hdg[0] * Math.sin(pitch), Math.cos(pitch), hdg[2] * Math.sin(pitch)];
-    const eye = [P.LAT_OFFSET_FT, P.H_FT, 0];
+    const surf = surface(P);
+    const elev = z => surf.s * (z - d_thr);                  // runway surface elevation at z
+    const eye = [P.LAT_OFFSET_FT, surf.tdze + P.H_FT, 0];      // threshold elevation = 0
 
     const cam = p => {
       const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
@@ -316,8 +385,8 @@
     const proj = p => { const [x, y, z] = cam(p); return [cx + f * x / z, cy - f * y / z]; };
 
     const hw = P.RWY_WID / 2;
-    const corners = [[-hw, 0, d_thr], [hw, 0, d_thr], [hw, 0, d_end], [-hw, 0, d_end]];
-    const aim = [0, 0, d_aim];
+    const corners = [[-hw, elev(d_thr), d_thr], [hw, elev(d_thr), d_thr], [hw, elev(d_end), d_end], [-hw, elev(d_end), d_end]];
+    const aim = [0, elev(d_aim), d_aim];
 
     // horizon: geometric (eye level) and visible (with dip, no refraction)
     const dip = deg(Math.sqrt(2 * P.H_FT / P.EARTH_R_FT));
@@ -334,27 +403,73 @@
     const depression = p => deg(Math.atan2(eye[1] - p[1], Math.hypot(p[0] - eye[0], p[2] - eye[2])));
     const w_thr = sub(corners[0], corners[1]);
     const w_end = sub(corners[3], corners[2]);
-    const dep_thr = depression([0, 0, d_thr]);
-    const dep_end = depression([0, 0, d_end]);
+    const dep_thr = depression([0, elev(d_thr), d_thr]);
+    const dep_end = depression([0, elev(d_end), d_end]);
     const view_D_over_W = 1 / (2 * Math.tan(rad(P.HFOV_DEG) / 2));
 
     // designator glyphs on the ground
     const G = glyphTable(P);
     const known = ch => Object.prototype.hasOwnProperty.call(G, ch);
-    const bad = [...P.DES_TEXT].filter(ch => !known(ch));
+    const bad = [...P.DES_TEXT + P.DES_TEXT_FAR].filter(ch => !known(ch));
     if (bad.length) warnings.push(`Designator: ignoring characters not in the built-in typeface (0–9): ${[...new Set(bad)].join(' ')}`);
-    const text = [...P.DES_TEXT].filter(known).join('');
-    const des_total_w = text.length * P.DES_CHAR_W + (text.length - 1) * P.DES_SPACING;
-    const des_polys = [];
-    [...text].forEach((ch, i) => {
-      const x0 = -des_total_w / 2 + i * (P.DES_CHAR_W + P.DES_SPACING);
-      const polys = glyphOutlines(G, ch, P.DES_CHAR_W, P.DES_HT, P.DES_STROKE_X, P.DES_STROKE_Z);
-      if (!polys) return;
-      for (const poly of polys) des_polys.push(poly.map(([u, v]) => [x0 + u, d_thr + P.DES_START + v]));
-    });
+    // layout in (x, ft past the threshold the text faces); the far end is the same layout
+    // rotated 180° about the runway midpoint, so it reads from the opposite direction
+    const layout = raw => {
+      const text = [...raw].filter(known).join('');
+      const total = text.length * P.DES_CHAR_W + (text.length - 1) * P.DES_SPACING;
+      const polys = [];
+      [...text].forEach((ch, i) => {
+        const x0 = -total / 2 + i * (P.DES_CHAR_W + P.DES_SPACING);
+        for (const poly of glyphOutlines(G, ch, P.DES_CHAR_W, P.DES_HT, P.DES_STROKE_X, P.DES_STROKE_Z))
+          polys.push(poly.map(([u, v]) => [x0 + u, v]));
+      });
+      return { total, polys };
+    };
+    const near = layout(P.DES_TEXT), far = layout(P.DES_TEXT_FAR);
+    const des_total_w = Math.max(near.total, far.total);
+    const des_polys = near.polys.map(poly => poly.map(([x, v]) => [x, d_thr + P.DES_START + v]))
+      .concat(far.polys.map(poly => poly.map(([x, v]) => [-x, d_end - P.DES_START - v])));
     if (des_total_w > P.RWY_WID) warnings.push(`Designator is ${comma(des_total_w, 1)} ft wide, wider than the runway.`);
     if (2 * P.DES_STROKE_X > P.DES_CHAR_W || 2 * P.DES_STROKE_Z > P.DES_HT)
       warnings.push('Designator strokes are thicker than half the digit size; glyphs will fill in.');
+
+    // Paint markings as ground rectangles (x0..x1 across, z0..z1 ft past the threshold), each
+    // mirrored about the centerline and repeated at the far end rotated 180°.
+    const thr_stripes = [];
+    const mark = (x0, x1, z0, z1) => {
+      for (const [a, b] of [[x0, x1], [-x1, -x0]]) {
+        thr_stripes.push([[a, d_thr + z0], [b, d_thr + z0], [b, d_thr + z1], [a, d_thr + z1]]);
+        thr_stripes.push([[-a, d_end - z0], [-b, d_end - z0], [-b, d_end - z1], [-a, d_end - z1]]);
+      }
+    };
+    // threshold stripes: n/2 either side of the centerline
+    let thr_n = 0;
+    if (P.THR_MODE !== 'OFF') {
+      const byWidth = [[200, 16], [150, 12], [100, 8], [75, 6], [60, 4]];   // largest that fits
+      thr_n = P.THR_MODE === 'MANUAL' ? 2 * Math.round(P.THR_COUNT / 2)
+        : (byWidth.find(([w]) => P.RWY_WID >= w) || [0, 4])[1];
+      const half = thr_n / 2, pitchW = P.THR_W_FT + P.THR_GAP_FT;
+      const span = P.THR_CENTER_GAP_FT + 2 * (half * P.THR_W_FT + (half - 1) * P.THR_GAP_FT);
+      if (span > P.RWY_WID) warnings.push(`Threshold stripes span ${comma(span, 1)} ft, wider than the runway.`);
+      for (let i = 0; i < half; i++) {
+        const xi = P.THR_CENTER_GAP_FT / 2 + i * pitchW;           // inner edge, right of centerline
+        mark(xi, xi + P.THR_W_FT, P.THR_START_FT, P.THR_START_FT + P.THR_LEN_FT);
+      }
+    }
+    // aiming point and touchdown zone; only where they end before mid-runway (no overlap)
+    const kw = P.RWY_WID / 150, inner = 36 * kw;                   // lateral scale, inner edge
+    const fits = z1 => z1 <= P.RWY_LEN / 2;
+    if (P.AIMPT_MODE === 'ON' && fits(P.AIMPT_POS_FT + P.AIMPT_LEN_FT))
+      mark(inner, inner + 30 * kw, P.AIMPT_POS_FT, P.AIMPT_POS_FT + P.AIMPT_LEN_FT);
+    if (P.TDZ_MODE === 'ON') {
+      const bars = [3, 2, 2, 2, 1, 1];                           // at 1, 2, ... × interval
+      bars.forEach((n, i) => {
+        const z0 = (i + 1) * P.TDZ_INTERVAL_FT, z1 = z0 + P.TDZ_LEN_FT;
+        const aimSlot = P.AIMPT_MODE === 'ON' && z0 < P.AIMPT_POS_FT + P.AIMPT_LEN_FT && z1 > P.AIMPT_POS_FT;
+        if (aimSlot || !fits(z1)) return;
+        for (let j = 0; j < n; j++) { const x = inner + j * 11 * kw; mark(x, x + 6 * kw, z0, z1); }
+      });
+    }
 
     // centerline stripes between the designator zones at each end, centred in that span
     const cw = P.CL_WID / 2;
@@ -369,7 +484,7 @@
     }
     if (cl_span <= 0) warnings.push('Runway is too short for numbers at both ends plus a centerline.');
     if (d_thr <= 0) warnings.push('The eye is past the threshold; geometry behind the camera is clipped.');
-    const vgsi = buildVgsi(P, d_thr, hw, eye, warnings);
+    const vgsi = buildVgsi(P, d_thr, hw, eye, elev, warnings);
     for (let i = warnings.length - 1; i > 0; i--) if (warnings.indexOf(warnings[i]) < i) warnings.splice(i, 1);
 
     // Perspective projection of a ground polygon: to camera space, clip at the near plane,
@@ -389,7 +504,7 @@
     };
     // A light as a projected disc: [x, y, r] (r = true size, at least the minimum), or null if behind.
     const projLight = u => {
-      const [x, y, z] = cam([u.x, 0, u.z]);
+      const [x, y, z] = cam([u.x, u.y, u.z]);
       if (z < NEAR_FT) return null;
       return [cx + f * x / z, cy - f * y / z, Math.max(P.VGSI_MIN_PX / 2, f * (P.VGSI_LIGHT_FT / 2) / z)];
     };
@@ -397,7 +512,8 @@
     return {
       P, warnings, f, cx, cy, W, Hpx, pitch, yaw, eye, d_aim, d_thr, d_end, hw, corners, aim,
       dip, y_eye_level, y_vis_hor, w_thr, w_end, dep_thr, dep_end, view_D_over_W,
-      G, des_polys, des_total_w, cw, cl_stripes, n_cl, cam, proj, projPoly, vgsi, projLight,
+      G, des_polys, des_total_w, cw, cl_stripes, n_cl, cam, proj, projPoly, vgsi, projLight, elev, surf,
+      thr_stripes, thr_n,
     };
   }
 
@@ -408,11 +524,16 @@
     const out = [];
     const rw = projPoly(S.corners);
     if (rw.length >= 3) out.push(`<polygon points="${ptsStr(rw)}" fill="${P.COL_RUNWAY}"/>`);
-    for (const [z0, z1] of S.cl_stripes) {
-      const q = projPoly([[-S.cw, 0, z0], [S.cw, 0, z0], [S.cw, 0, z1], [-S.cw, 0, z1]]);
+    for (const st of S.thr_stripes) {
+      const q = projPoly(st.map(([x, z]) => [x, S.elev(z), z]));
       if (q.length >= 3) out.push(`<polygon points="${ptsStr(q)}" fill="${P.COL_MARKING}"/>`);
     }
-    const polys = S.des_polys.map(poly => projPoly(poly.map(([x, z]) => [x, 0, z]))).filter(p => p.length >= 3);
+    for (const [z0, z1] of S.cl_stripes) {
+      const e0 = S.elev(z0), e1 = S.elev(z1);
+      const q = projPoly([[-S.cw, e0, z0], [S.cw, e0, z0], [S.cw, e1, z1], [-S.cw, e1, z1]]);
+      if (q.length >= 3) out.push(`<polygon points="${ptsStr(q)}" fill="${P.COL_MARKING}"/>`);
+    }
+    const polys = S.des_polys.map(poly => projPoly(poly.map(([x, z]) => [x, S.elev(z), z]))).filter(p => p.length >= 3);
     out.push(`<path d="${pathD(polys)}" fill="${P.COL_MARKING}" fill-rule="nonzero"/>`);
     if (S.vgsi) {
       const dots = S.vgsi.units.map(u => {
@@ -429,7 +550,7 @@
     const lat = P.LAT_OFFSET_FT === 0 ? 'on centerline'
       : `${comma(Math.abs(P.LAT_OFFSET_FT), 0)}′ ${P.LAT_OFFSET_FT > 0 ? 'right' : 'left'} of centerline`;
     return [
-      `${comma(P.RWY_LEN, 0)}′ × ${fx(P.RWY_WID, 0)}′ runway · eye ${comma(P.H_FT, 0)}′ above runway, ${lat}, on a ${fx(P.GS_DEG, 1)}° glidepath ` +
+      `${comma(P.RWY_LEN, 0)}′ × ${fx(P.RWY_WID, 0)}′ runway${P.SLOPE_PCT ? ` (slope ${signed(P.SLOPE_PCT, 1)}%)` : ''} · eye ${comma(P.H_FT, 0)}′ above ${P.SLOPE_PCT ? 'TDZE' : 'runway'}, ${lat}, on a ${fx(P.GS_DEG, 1)}° glidepath ` +
       `(${fx(S.d_aim / 6076.12, 2)} NM from aim point, aim point ${comma(P.AIM_FT, 0)}′ past threshold) · camera pitch ${signed(P.CAM_PITCH_DEG, 1)}°, yaw ${signed(P.CAM_YAW_DEG, 1)}° re: horizontal / centerline`,
       `Threshold: ${fx(S.dep_thr, 2)}° below horizon, ${fx(S.w_thr, 3)}° wide · far end: ${fx(S.dep_end, 2)}° below, ${fx(S.w_end, 3)}° wide · ` +
       `runway spans ${fx(S.dep_thr - S.dep_end, 2)}° vertically`,
@@ -533,7 +654,7 @@
 
     const sb_x = lx + 110, sb_y = P.PLAN_MARGIN;
     A(`<line x1="${fx(sb_x, 2)}" x2="${fx(sb_x, 2)}" y1="${fx(sb_y, 2)}" y2="${fx(sb_y + 1000 * s_p, 2)}" stroke="#222" stroke-width="1.5"/>`);
-    for (let k = 0; k <= 1000; k += 200) {
+    for (const k of [0, 1000]) {               // end ticks only
       const y = sb_y + k * s_p;
       A(`<line x1="${fx(sb_x - 4, 2)}" x2="${fx(sb_x + 4, 2)}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="#222" stroke-width="1"/>`);
     }
@@ -595,6 +716,6 @@
     };
   }
 
-  return { PARAMS, DEFAULTS, normalize, compute, renderPerspective, renderPlan, renderGlyphSheet,
+  return { PARAMS, DEFAULTS, normalize, reciprocal, compute, renderPerspective, renderPlan, renderGlyphSheet,
            captionLines, metrics, glyphTable, glyphOutlines };
 });

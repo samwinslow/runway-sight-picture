@@ -47,6 +47,11 @@
   .row.choice { grid-template-columns: 1fr; }
   .row.choice .help { margin-bottom: 4px; }
   .row.inactive { opacity: .45; }
+  /* advanced options keep their place in the layout but are hidden until toggled on */
+  body:not(.show-advanced) .advanced { display: none !important; }
+  .adv-toggle { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 0 0;
+                border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); cursor: pointer; }
+  .adv-toggle input { accent-color: var(--accent); }
   .row.anim { grid-template-columns: 1fr; padding-top: 0; }
   .row.anim button { width: 100%; font-weight: 600; color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
   .row.anim button.running { color: #fff; background: var(--accent); }
@@ -110,16 +115,17 @@
     <div class="actions">
       <button id="btn-reset" type="button">Reset all</button>
       <button id="btn-link" type="button">Copy link</button>
-      <button id="btn-json" type="button">Copy params JSON</button>
-      <button id="btn-download" type="button">Download SVG</button>
+      <button id="btn-json" type="button" class="advanced">Copy params JSON</button>
+      <button id="btn-download" type="button" class="advanced">Download SVG</button>
     </div>
     <form id="controls" autocomplete="off"></form>
+    <label class="adv-toggle"><input type="checkbox" id="show-advanced"> Show advanced options</label>
   </aside>
   <main>
     <nav class="tabs" role="tablist">
       <button role="tab" data-view="perspective" aria-selected="true">Pilot's view</button>
       <button role="tab" data-view="plan" aria-selected="false">Top-down</button>
-      <button role="tab" data-view="glyphs" aria-selected="false">Glyph sheet</button>
+      <button role="tab" data-view="glyphs" aria-selected="false" class="advanced">Glyph sheet</button>
       <span class="spacer"></span>
       <label><input type="checkbox" id="fit" checked> Fit to window</label>
     </nav>

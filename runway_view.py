@@ -13,7 +13,7 @@ its width W at distance D = (W/2)/tan(HFOV/2), every angle in it matches the rea
 import math
 
 # ---------------- parameters ----------------
-H_FT        = 100.0    # eye height above runway (ft)
+H_FT        = 100.0    # eye height above TDZE (ft); TDZE = highest runway point in the first 3,000 ft
 GS_DEG      = 3.0       # glidepath angle (deg)
 ALONG_FT    = 100.0 / math.tan(math.radians(3.0)) - 1000.0   # along-track distance: eye -> threshold,
                         # horizontal, along extended centerline (ft); = 908.11, i.e. 100 ft on a 3° glidepath
@@ -26,10 +26,13 @@ LAT_OFFSET_FT = 0.0     # eye's horizontal offset from extended centerline (ft);
 AIM_FT      = 1000.0    # aim point distance past threshold (ft); glidepath meets runway here
 RWY_LEN     = 5000.0    # ft
 RWY_WID     = 75.0      # ft
+SLOPE_PCT   = 0.0       # runway longitudinal slope, ft per 100 ft; positive = rises away from the threshold
 CL_WID      = 3.0       # centerline stripe width (ft) = 36 in
 CL_LEN      = 120.0     # centerline stripe length (ft)
 CL_GAP      = 80.0      # gap between centerline stripes (ft)
-DES_TEXT    = "36"      # runway designator (digits 0-9)
+DES_TEXT    = "36"      # runway designator at the approach end (digits 0-9)
+DES_TEXT_FAR = None     # designator at the far end, read from the opposite direction;
+                        # None = reciprocal of DES_TEXT (±18, e.g. 36 -> 18, 09 -> 27), "" = none
 DES_START   = 190.0     # threshold -> near edge of numbers (ft): 20 + 150 ft threshold bars + 20
 DES_HT      = 60.0      # digit height, measured along the runway (ft)
 DES_CHAR_W  = 20.0      # digit width, across the runway (ft)
@@ -46,18 +49,28 @@ GLYPH_SCALE = 6.0       # glyph QA sheet scale (px per ft)
 EARTH_R_FT  = 20_902_231.0
 # --------------------------------------------
 
+# ---- runway surface: elevation re: threshold = s * (ft past threshold); TDZE = max over 1st 3,000 ft ----
+slope = SLOPE_PCT / 100
+TDZE = max(0.0, slope * min(3000.0, RWY_LEN))
+k_aim = slope * AIM_FT - TDZE          # aim point elevation re: TDZE (glidepath passes through it)
+
 # ---- resolve eye height / glidepath / along-track distance (exactly one is derived) ----
+# H_FT = (ALONG_FT + AIM_FT) * tan(GS_DEG) + k_aim
 if SOLVE_FOR == "ALONG_FT":
-    d_aim = H_FT / math.tan(math.radians(GS_DEG))   # horizontal distance to aim point
+    if H_FT - k_aim <= 0:
+        raise ValueError("eye is not above the aim point")
+    d_aim = (H_FT - k_aim) / math.tan(math.radians(GS_DEG))   # horizontal distance to aim point
     ALONG_FT = d_aim - AIM_FT
 elif SOLVE_FOR in ("H_FT", "GS_DEG"):
     d_aim = ALONG_FT + AIM_FT
     if d_aim <= 0:
         raise ValueError("ALONG_FT puts the eye at or past the aim point")
     if SOLVE_FOR == "H_FT":
-        H_FT = d_aim * math.tan(math.radians(GS_DEG))
+        H_FT = d_aim * math.tan(math.radians(GS_DEG)) + k_aim
     else:
-        GS_DEG = math.degrees(math.atan2(H_FT, d_aim))
+        if H_FT - k_aim <= 0:
+            raise ValueError("eye is not above the aim point")
+        GS_DEG = math.degrees(math.atan2(H_FT - k_aim, d_aim))
 else:
     raise ValueError(f"SOLVE_FOR must be H_FT, GS_DEG or ALONG_FT, not {SOLVE_FOR!r}")
 
@@ -76,7 +89,8 @@ hdg = (math.sin(yaw), 0.0, math.cos(yaw))          # horizontal heading of the l
 rgt = (math.cos(yaw), 0.0, -math.sin(yaw))
 fwd = (hdg[0] * math.cos(pitch), -math.sin(pitch), hdg[2] * math.cos(pitch))
 up  = (hdg[0] * math.sin(pitch),  math.cos(pitch), hdg[2] * math.sin(pitch))
-eye = (LAT_OFFSET_FT, H_FT, 0.0)
+elev = lambda z: slope * (z - d_thr)  # runway surface elevation at z (threshold = 0)
+eye = (LAT_OFFSET_FT, TDZE + H_FT, 0.0)
 dot = lambda a, b: sum(i * j for i, j in zip(a, b))
 
 def cam(p):
@@ -92,8 +106,8 @@ def ang(p):  # (azimuth, elevation) in deg relative to line of sight
     return math.degrees(math.atan2(x, z)), math.degrees(math.atan2(y, z))
 
 hw = RWY_WID / 2
-corners = [(-hw, 0, d_thr), (hw, 0, d_thr), (hw, 0, d_end), (-hw, 0, d_end)]
-aim = (0, 0, d_aim)
+corners = [(-hw, elev(d_thr), d_thr), (hw, elev(d_thr), d_thr), (hw, elev(d_end), d_end), (-hw, elev(d_end), d_end)]
+aim = (0, elev(d_aim), d_aim)
 
 # horizon: geometric (eye level) and visible (with dip, no refraction)
 dip = math.degrees(math.sqrt(2 * H_FT / EARTH_R_FT))
@@ -109,8 +123,8 @@ def depression(p):    # exact angle (deg) of p below true horizontal from the ey
     return math.degrees(math.atan2(eye[1] - p[1], math.hypot(p[0] - eye[0], p[2] - eye[2])))
 w_thr = subtended(corners[0], corners[1])
 w_end = subtended(corners[3], corners[2])
-dep_thr = depression((0, 0, d_thr))
-dep_end = depression((0, 0, d_end))
+dep_thr = depression((0, elev(d_thr), d_thr))
+dep_end = depression((0, elev(d_end), d_end))
 view_D_over_W = 1 / (2 * math.tan(math.radians(HFOV_DEG) / 2))
 
 out = []
@@ -155,14 +169,15 @@ def runway(projector):
     # centerline: each stripe is a flat CL_WID x CL_LEN rectangle on the runway plane,
     # projected corner by corner. Pattern is centred along the runway length.
     for z0, z1 in cl_stripes:
-        q = [projector((-cw, 0, z0)), projector((cw, 0, z0)),
-             projector((cw, 0, z1)), projector((-cw, 0, z1))]
+        e0, e1 = elev(z0), elev(z1)
+        q = [projector((-cw, e0, z0)), projector((cw, e0, z0)),
+             projector((cw, e1, z1)), projector((-cw, e1, z1))]
         g_.append('<polygon points="' + " ".join(f"{x:.3f},{y:.3f}" for x, y in q) + '" fill="#fff"/>')
     # designator: ground-plane outline polygons, every vertex projected. One path with
     # nonzero fill; all subpaths share orientation, so overlaps render as an exact union.
     d = []
     for poly in des_polys:
-        pts = [projector((x, 0, z)) for x, z in poly]
+        pts = [projector((x, elev(z), z)) for x, z in poly]
         d.append("M" + " L".join(f"{x:.3f},{y:.3f}" for x, y in pts) + "Z")
     g_.append(f'<path d="{" ".join(d)}" fill="#fff" fill-rule="nonzero"/>')
     return "\n".join(g_)
@@ -221,14 +236,31 @@ def glyph_outlines(ch, w, h, stroke_x, stroke_z):
             polys.append(_hull([(c[0] + dx, c[1] + dz) for c in (a, b) for dx, dz in pen]))
     return polys
 
+def reciprocal(t):
+    """Opposite-end designator: heading/10 +/- 18, wrapped to 1..36. Keeps a leading zero."""
+    if not t.isdigit() or not 1 <= int(t) <= 36:
+        return None
+    r = (int(t) + 17) % 36 + 1
+    return f"{r:02d}" if t.startswith("0") else str(r)
+
+if DES_TEXT_FAR is None:
+    DES_TEXT_FAR = reciprocal(DES_TEXT) or ""
+
 # Glyphs laid out on the ground: x across the runway, z along it; glyph "up" points away
-# from the viewer. Each glyph fills a DES_CHAR_W x DES_HT ft box.
+# from the viewer. Each glyph fills a DES_CHAR_W x DES_HT ft box. The far-end designator is
+# the same layout rotated 180 deg about the runway's midpoint, so it reads from the far end.
+def des_layout(text):  # polygons in (x, ft past the threshold the text faces)
+    total_w = len(text) * DES_CHAR_W + (len(text) - 1) * DES_SPACING
+    out = []
+    for i, ch in enumerate(text):
+        x0 = -total_w / 2 + i * (DES_CHAR_W + DES_SPACING)
+        for poly in glyph_outlines(ch, DES_CHAR_W, DES_HT, DES_STROKE_X, DES_STROKE_Z):
+            out.append([(x0 + u, v) for u, v in poly])
+    return out
+
 des_total_w = len(DES_TEXT) * DES_CHAR_W + (len(DES_TEXT) - 1) * DES_SPACING
-des_polys = []
-for i, ch in enumerate(DES_TEXT):
-    x0 = -des_total_w / 2 + i * (DES_CHAR_W + DES_SPACING)
-    for poly in glyph_outlines(ch, DES_CHAR_W, DES_HT, DES_STROKE_X, DES_STROKE_Z):
-        des_polys.append([(x0 + u, d_thr + DES_START + v) for u, v in poly])
+des_polys = [[(x, d_thr + DES_START + v) for x, v in poly] for poly in des_layout(DES_TEXT)]
+des_polys += [[(-x, d_end - DES_START - v) for x, v in poly] for poly in des_layout(DES_TEXT_FAR)]
 
 # centerline stripe positions (distance from eye, ft): between the designator zones at each
 # end (DES_START + DES_HT + CL_DES_GAP from each threshold), pattern centred in that span.
@@ -247,7 +279,7 @@ A(runway(proj))
 lat_txt = ("on centerline" if LAT_OFFSET_FT == 0 else
            f"{abs(LAT_OFFSET_FT):,.0f}′ {'right' if LAT_OFFSET_FT > 0 else 'left'} of centerline")
 cap = [
-    f"{RWY_LEN:,.0f}′ × {RWY_WID:.0f}′ runway · eye {H_FT:,.0f}′ above runway, {lat_txt}, on a {GS_DEG:.1f}° glidepath "
+    f"{RWY_LEN:,.0f}′ × {RWY_WID:.0f}′ runway{f' (slope {SLOPE_PCT:+.1f}%)' if SLOPE_PCT else ''} · eye {H_FT:,.0f}′ above {'TDZE' if SLOPE_PCT else 'runway'}, {lat_txt}, on a {GS_DEG:.1f}° glidepath "
     f"({d_aim/6076.12:.2f} NM from aim point, aim point {AIM_FT:,.0f}′ past threshold) · camera pitch {CAM_PITCH_DEG:+.1f}°, yaw {CAM_YAW_DEG:+.1f}° re: horizontal / centerline",
     f"Threshold: {dep_thr:.2f}° below horizon, {w_thr:.3f}° wide · far end: {dep_end:.2f}° below, {w_end:.3f}° wide · "
     f"runway spans {dep_thr-dep_end:.2f}° vertically",
@@ -288,10 +320,10 @@ for label, z in [("threshold", d_thr), (f"aim point ({AIM_FT:,.0f}′)", d_aim),
     A(f'<line x1="{lx-8:.2f}" x2="{lx-2:.2f}" y1="{y:.2f}" y2="{y:.2f}" stroke="#222" stroke-width="1"/>')
     A(f'<text x="{lx+2:.2f}" y="{y+4:.2f}" font-size="12" fill="#222">{label}</text>')
 
-# scale bar: 1,000 ft, ticks every 200 ft
+# scale bar: 1,000 ft, end ticks only
 sb_x, sb_y = lx + 110, PLAN_MARGIN
 A(f'<line x1="{sb_x:.2f}" x2="{sb_x:.2f}" y1="{sb_y:.2f}" y2="{sb_y + 1000*s_p:.2f}" stroke="#222" stroke-width="1.5"/>')
-for k in range(0, 1001, 200):
+for k in (0, 1000):
     y = sb_y + k * s_p
     A(f'<line x1="{sb_x-4:.2f}" x2="{sb_x+4:.2f}" y1="{y:.2f}" y2="{y:.2f}" stroke="#222" stroke-width="1"/>')
 A(f'<text x="{sb_x+8:.2f}" y="{sb_y + 500*s_p + 4:.2f}" font-size="12" fill="#222">1,000′</text>')

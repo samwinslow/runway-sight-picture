@@ -11,6 +11,13 @@
   // ---------------------------------------------------------------- state
   let params = RV.normalize(readHash());
   let view = ['perspective', 'plan', 'glyphs'].includes(store.get('rv.view')) ? store.get('rv.view') : 'perspective';
+
+  // Advanced options: hidden until "Show advanced options" is on (they keep their layout slot).
+  // Elements in index.html carry class="advanced"; these groups / settings get it here.
+  const ADVANCED_GROUPS = new Set(['Centerline', 'Glyph shape', 'Horizon', 'Top-down view', 'Glyph sheet']);
+  const ADVANCED_KEYS = new Set(['DES_HT', 'DES_CHAR_W', 'DES_SPACING', 'DES_STROKE_X', 'DES_STROKE_Z',
+    'THR_START_FT', 'THR_LEN_FT', 'THR_W_FT', 'THR_GAP_FT', 'THR_CENTER_GAP_FT',
+    'AIMPT_POS_FT', 'AIMPT_LEN_FT', 'TDZ_INTERVAL_FT', 'TDZ_LEN_FT']);
   let svgText = '';
   let lastScene = null;
   const APPROACH = ['H_FT', 'GS_DEG', 'ALONG_FT'];
@@ -67,6 +74,7 @@
     const openGroups = new Set(JSON.parse(store.get('rv.open') || '["Eye & approach","Camera"]'));
     for (const [name, list] of groups) {
       const det = document.createElement('details');
+      if (ADVANCED_GROUPS.has(name)) det.classList.add('advanced');
       det.open = openGroups.has(name);
       det.addEventListener('toggle', () => {
         det.open ? openGroups.add(name) : openGroups.delete(name);
@@ -90,6 +98,7 @@
   function buildRow(p) {
     const row = document.createElement('div');
     row.className = 'row';
+    if (ADVANCED_KEYS.has(p.key)) row.classList.add('advanced');
     const id = 'p-' + p.key;
     const label = document.createElement('label');
     label.htmlFor = id;
@@ -124,7 +133,13 @@
       row.classList.add('choice');
     } else if (p.type === 'text') {
       input = document.createElement('input'); input.type = 'text'; input.spellcheck = false;
-      input.addEventListener('input', () => setParam(p.key, input.value, input));
+      input.addEventListener('input', () => {
+        setParam(p.key, input.value, input);
+        // designators are reciprocal: editing one end fills in the other (when it's a valid 1–36)
+        const other = { DES_TEXT: 'DES_TEXT_FAR', DES_TEXT_FAR: 'DES_TEXT' }[p.key];
+        const r = other && RV.reciprocal(input.value);
+        if (r !== null && r !== undefined) setParam(other, r);
+      });
     } else if (p.type === 'color') {
       input = document.createElement('input'); input.type = 'color';
       input.addEventListener('input', () => setParam(p.key, input.value, input));
@@ -219,6 +234,17 @@
   }
 
   function setParam(key, value, source) {
+    // preset choices (e.g. runway type) set their dependent options; a "manual" stripe count is kept
+    const pre = rows[key] && rows[key].p.presets && rows[key].p.presets[value];
+    if (pre) {
+      const apply = { ...pre };
+      if (apply.THR_MODE === 'AUTO' && params.THR_MODE === 'MANUAL') delete apply.THR_MODE;
+      params = RV.normalize({ ...params, ...apply });
+      for (const k of Object.keys(apply)) syncRow(k);
+    }
+    // Auto -> Manual threshold stripes: start from the count Auto was drawing
+    if (key === 'THR_MODE' && value === 'MANUAL' && params.THR_MODE === 'AUTO' && lastScene)
+      params = RV.normalize({ ...params, THR_COUNT: lastScene.thr_n });
     if (key === 'ALONG_FT' || key === 'AIM_FT') stopAnim();   // user took over the distance
     const next = RV.normalize({ ...params, [key]: value });
     // keep the default's exact spelling for colors (e.g. "#fff") so it still counts as default
@@ -314,6 +340,7 @@
     const S = RV.compute(params);
     lastScene = S;
     showDerived(S);
+    if (params.THR_MODE === 'AUTO') rows.THR_COUNT.input.value = S.thr_n;   // show the automatic count
     svgText = view === 'plan' ? RV.renderPlan(S) : view === 'glyphs' ? RV.renderGlyphSheet(S) : RV.renderPerspective(S);
     const stage = $('#stage');
     stage.innerHTML = svgText;
@@ -365,6 +392,16 @@
   fit.checked = store.get('rv.fit') !== '0';
   $('#stage').classList.toggle('fit', fit.checked);
   fit.addEventListener('change', () => { $('#stage').classList.toggle('fit', fit.checked); store.set('rv.fit', fit.checked ? '1' : '0'); });
+
+  const adv = $('#show-advanced');
+  function setAdvanced(on) {
+    adv.checked = on;
+    document.body.classList.toggle('show-advanced', on);
+    store.set('rv.advanced', on ? '1' : '0');
+    if (!on && view === 'glyphs') selectTab('perspective');     // its tab is now hidden
+  }
+  adv.addEventListener('change', () => setAdvanced(adv.checked));
+  setAdvanced(store.get('rv.advanced') === '1');
 
   window.addEventListener('hashchange', () => {   // URL edited by hand: it wins over any pending write
     clearTimeout(hashTimer); hashTimer = 0;

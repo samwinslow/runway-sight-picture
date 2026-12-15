@@ -6,11 +6,25 @@ Port of `../runway_view.py` with every attribute configurable. No dependencies, 
 
 Open `index.html` directly in a browser (works from `file://`; no server needed).
 
+- **Show advanced options** (bottom of the sidebar, remembered per browser) reveals the
+  centerline, digit size/spacing/strokes, glyph shape, horizon, top-down and glyph-sheet settings,
+  the Glyph sheet tab, and the Copy params JSON / Download SVG buttons. Hidden settings still apply.
 - Every parameter has a slider and a number box, grouped in the sidebar. Changed values are
   highlighted and have a ↺ reset.
 - Eye height, glidepath angle and along-track distance (eye to threshold) are tied by
   height = (distance + aim point) × tan(glidepath). **Position Options** picks which one is calculated
   from the other two; its row is locked and shows the computed value.
+- **Runway slope** (%, positive = rising away from the approach end). Eye height is measured
+  above TDZE (highest point in the first 3,000 ft); the glidepath passes through the aim point on
+  the sloped surface, so height = (distance + aim point) × tan(glidepath) + (aim elevation − TDZE).
+- **Stripes and markings** (below Designator). **Runway type** presets the rest: Visual = numbers
+  and centerline only; Nonprecision adds threshold stripes; Precision adds touchdown-zone bars every
+  500 ft (3, aiming point, 2, 2, 1, 1 per side) and the two aiming-point bars at 1,000 ft. Each
+  can be changed afterwards. Threshold stripes: Off / Auto (count by width: 60 ft: 4, 75: 6,
+  100: 8, 150: 12, 200: 16) / Manual. Lateral sizes of the TDZ and aiming-point bars scale with
+  runway width; marks that would pass mid-runway are left out. All drawn at both ends. JS only.
+- **Designators** at both ends: the opposite end is the reciprocal (±18, e.g. 36/18, 09/27) and
+  is drawn rotated 180° at the far end. Editing either box fills in the other; empty = none.
 - **Animate distance to 0** (below along-track distance, when height or glidepath is derived)
   counts the distance down to 0 in real time at the configured ground speed (default 70 kt,
   6076 ft per NM), holding the glidepath (height derived) or the height (glidepath derived).
