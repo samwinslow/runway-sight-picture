@@ -149,6 +149,12 @@
 
     { group: 'Glyph sheet', key: 'GLYPH_SCALE', label: 'Scale', unit: 'px/ft', def: 6, min: 0.5, max: 40, step: 0.5, log: true },
 
+    { group: 'Colors', key: 'COLOR_MODE', label: 'Color preset', type: 'choice', def: 'DAY',
+      options: [['DAY', 'Day'], ['NIGHT', 'Night']],
+      presets: {                    // sets sky, ground and markings; Night also switches scale and caption text to light
+        DAY: { COL_SKY: '#cfe3f3', COL_GROUND: '#b9c79a', COL_MARKING: '#fff' },
+        NIGHT: { COL_SKY: '#2a1b3d', COL_GROUND: '#000000', COL_MARKING: '#888888' },
+      } },
     { group: 'Colors', key: 'COL_SKY', label: 'Sky', type: 'color', def: '#cfe3f3' },
     { group: 'Colors', key: 'COL_GROUND', label: 'Ground', type: 'color', def: '#b9c79a' },
     { group: 'Colors', key: 'COL_RUNWAY', label: 'Runway', type: 'color', def: '#4a4a4a' },
@@ -575,8 +581,14 @@
     return `${V.type}, ${V.n} lights, ${fx(V.gs, 2)}° glidepath, ${where}: ${seen} · eye ${fx(mid, 2)}° above the lights`;
   }
 
+  // Scale, label and caption colors: dark on the day palette, light at night.
+  const inkFor = P => (P.COLOR_MODE === 'NIGHT'
+    ? { main: '#d9d4e8', cap: '#efecf7', eye: '#b8a6e6', vis: '#b8a6e6' }
+    : { main: '#222', cap: '#111', eye: '#355', vis: '#354' });
+
   // ------------------------------------------------------- perspective view
   function renderPerspective(S) {
+    const ink = inkFor(S.P);
     const P = S.P, W = S.W, Hpx = S.Hpx, f = S.f, cx = S.cx, cy = S.cy;
     const o = [];
     const A = s => o.push(s);
@@ -585,11 +597,11 @@
     const yg = Math.min(Hpx, Math.max(0, S.y_vis_hor));
     A(`<rect width="${W}" height="${Hpx}" fill="${P.COL_SKY}"/>`);
     A(`<rect y="${fx(yg, 2)}" width="${W}" height="${fx(Hpx - yg, 2)}" fill="${P.COL_GROUND}"/>`);
-    A(`<line x1="0" x2="${W}" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="#355" ` +
+    A(`<line x1="0" x2="${W}" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" ` +
       `stroke-dasharray="6 5" stroke-width="1"/>`);
-    A(`<text x="${W - 12}" y="${fx(S.y_eye_level - 6, 1)}" text-anchor="end" font-size="13" fill="#355">` +
+    A(`<text x="${W - 12}" y="${fx(S.y_eye_level - 6, 1)}" text-anchor="end" font-size="13" fill="${ink.eye}">` +
       `eye level (0°)</text>`);
-    A(`<text x="${W - 12}" y="${fx(S.y_vis_hor + 17, 1)}" text-anchor="end" font-size="13" fill="#354">` +
+    A(`<text x="${W - 12}" y="${fx(S.y_vis_hor + 17, 1)}" text-anchor="end" font-size="13" fill="${ink.vis}">` +
       `visible horizon (dip ${fx(S.dip, 2)}°)</text>`);
 
     // pitch scale (left): angle re: line of sight, exact gnomonic spacing f*tan(e)
@@ -599,12 +611,12 @@
       const y = cy - f * Math.tan(rad(e));
       if (y >= 10 && y <= Hpx - 100) {
         const L = e % 5 === 0 ? 16 : 8;
-        A(`<line x1="0" x2="${L}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="#222" stroke-width="1"/>`);
-        if (e % 5 === 0) A(`<text x="20" y="${fx(y + 4, 1)}" font-size="12" fill="#222">${Math.abs(e)}°</text>`);
+        A(`<line x1="0" x2="${L}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="${ink.main}" stroke-width="1"/>`);
+        if (e % 5 === 0) A(`<text x="20" y="${fx(y + 4, 1)}" font-size="12" fill="${ink.main}">${Math.abs(e)}°</text>`);
       }
     }
-    A(`<line x1="0" x2="16" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="#355" stroke-width="2"/>`);
-    A(`<text x="58" y="${fx(S.y_eye_level - 6, 1)}" font-size="12" font-weight="bold" fill="#355">` +
+    A(`<line x1="0" x2="16" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" stroke-width="2"/>`);
+    A(`<text x="58" y="${fx(S.y_eye_level - 6, 1)}" font-size="12" font-weight="bold" fill="${ink.eye}">` +
       `${signed(P.CAM_PITCH_DEG, 1)}° (camera pitch)</text>`);
 
     // azimuth scale (bottom)
@@ -613,23 +625,24 @@
       const x = cx + f * Math.tan(rad(k));
       if (x < -1e-9 || x > W + 1e-9) continue;
       const L = k % 10 === 0 ? 16 : 8;
-      A(`<line x1="${fx(x, 2)}" x2="${fx(x, 2)}" y1="${Hpx}" y2="${Hpx - L}" stroke="#222" stroke-width="1"/>`);
+      A(`<line x1="${fx(x, 2)}" x2="${fx(x, 2)}" y1="${Hpx}" y2="${Hpx - L}" stroke="${ink.main}" stroke-width="1"/>`);
       if (k % 10 === 0 && Math.abs(k) < P.HFOV_DEG / 2)
-        A(`<text x="${fx(x, 1)}" y="${Hpx - 22}" font-size="12" text-anchor="middle" fill="#222">${k}°</text>`);
+        A(`<text x="${fx(x, 1)}" y="${Hpx - 22}" font-size="12" text-anchor="middle" fill="${ink.main}">${k}°</text>`);
     }
-    A('<text x="20" y="22" font-size="11" fill="#222">pitch</text>');
-    A(`<text x="${pyFloat(cx)}" y="${Hpx - 38}" font-size="11" text-anchor="middle" fill="#222">azimuth</text>`);
+    A(`<text x="20" y="22" font-size="11" fill="${ink.main}">pitch</text>`);
+    A(`<text x="${pyFloat(cx)}" y="${Hpx - 38}" font-size="11" text-anchor="middle" fill="${ink.main}">azimuth</text>`);
 
     A(runwaySvg(S, S.projPoly, S.projLight));
 
     captionLines(S).forEach((t, i) =>
-      A(`<text x="60" y="${Hpx - 110 + i * 18}" font-size="13" fill="#111">${t}</text>`));
+      A(`<text x="60" y="${Hpx - 110 + i * 18}" font-size="13" fill="${ink.cap}">${t}</text>`));
     A('</svg>');
     return o.join('\n');
   }
 
   // ------------------------------------------------- top-down (orthographic) view
   function renderPlan(S) {
+    const ink = inkFor(S.P);
     const P = S.P, s_p = P.PLAN_SCALE;
     const PW = 2 * P.PLAN_MARGIN + P.RWY_WID * s_p + 200;
     const PH = 2 * P.PLAN_MARGIN + P.RWY_LEN * s_p + 40;
@@ -648,20 +661,20 @@
     const lx = p_cx + S.hw * s_p + 12;
     for (const [label, z] of [['threshold', S.d_thr], [`aim point (${comma(P.AIM_FT, 0)}′)`, S.d_aim], ['far end', S.d_end]]) {
       const y = plan([0, 0, z])[1];
-      A(`<line x1="${fx(lx - 8, 2)}" x2="${fx(lx - 2, 2)}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="#222" stroke-width="1"/>`);
-      A(`<text x="${fx(lx + 2, 2)}" y="${fx(y + 4, 2)}" font-size="12" fill="#222">${label}</text>`);
+      A(`<line x1="${fx(lx - 8, 2)}" x2="${fx(lx - 2, 2)}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="${ink.main}" stroke-width="1"/>`);
+      A(`<text x="${fx(lx + 2, 2)}" y="${fx(y + 4, 2)}" font-size="12" fill="${ink.main}">${label}</text>`);
     }
 
     const sb_x = lx + 110, sb_y = P.PLAN_MARGIN;
-    A(`<line x1="${fx(sb_x, 2)}" x2="${fx(sb_x, 2)}" y1="${fx(sb_y, 2)}" y2="${fx(sb_y + 1000 * s_p, 2)}" stroke="#222" stroke-width="1.5"/>`);
+    A(`<line x1="${fx(sb_x, 2)}" x2="${fx(sb_x, 2)}" y1="${fx(sb_y, 2)}" y2="${fx(sb_y + 1000 * s_p, 2)}" stroke="${ink.main}" stroke-width="1.5"/>`);
     for (const k of [0, 1000]) {               // end ticks only
       const y = sb_y + k * s_p;
-      A(`<line x1="${fx(sb_x - 4, 2)}" x2="${fx(sb_x + 4, 2)}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="#222" stroke-width="1"/>`);
+      A(`<line x1="${fx(sb_x - 4, 2)}" x2="${fx(sb_x + 4, 2)}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="${ink.main}" stroke-width="1"/>`);
     }
-    A(`<text x="${fx(sb_x + 8, 2)}" y="${fx(sb_y + 500 * s_p + 4, 2)}" font-size="12" fill="#222">1,000′</text>`);
+    A(`<text x="${fx(sb_x + 8, 2)}" y="${fx(sb_y + 500 * s_p + 4, 2)}" font-size="12" fill="${ink.main}">1,000′</text>`);
 
     const pcap = `Top-down, orthographic · ${comma(P.RWY_LEN, 0)}′ × ${fx(P.RWY_WID, 0)}′ · 1 px = ${fx(1 / s_p, 1)} ft`;
-    A(`<text x="${fx(P.PLAN_MARGIN / 2, 2)}" y="${fx(PH - 20, 2)}" font-size="12" fill="#111">${pcap}</text>`);
+    A(`<text x="${fx(P.PLAN_MARGIN / 2, 2)}" y="${fx(PH - 20, 2)}" font-size="12" fill="${ink.cap}">${pcap}</text>`);
     A('</svg>');
     return o.join('\n');
   }

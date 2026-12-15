@@ -427,6 +427,20 @@
   }
   tabs.forEach(t => t.addEventListener('click', () => selectTab(t.dataset.view)));
 
+  // Scroll wheel over the preview adjusts the along-track distance (when it isn't derived).
+  // Scaled on the distance to the aim point, ~14% per notch: wheel up = closer, down = farther.
+  // If the view overflows the stage (e.g. "Fit to window" off), the wheel scrolls it as usual.
+  const stageEl = $('#stage');
+  stageEl.addEventListener('wheel', e => {
+    if (params.SOLVE_FOR === 'ALONG_FT') return;                       // distance is locked
+    if (stageEl.scrollHeight > stageEl.clientHeight + 1 || stageEl.scrollWidth > stageEl.clientWidth + 1) return;
+    e.preventDefault();
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stageEl.clientHeight : 1);
+    const d = params.ALONG_FT + params.AIM_FT;                          // to the aim point
+    const next = Math.max(1, d > 10 ? d * Math.exp(dy * 0.0015) : d + dy * 0.1);   // stop 1 ft before the aim point
+    setParam('ALONG_FT', next - params.AIM_FT);
+  }, { passive: false });
+
   const fit = $('#fit');
   fit.checked = store.get('rv.fit') !== '0';
   $('#stage').classList.toggle('fit', fit.checked);
