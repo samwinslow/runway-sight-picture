@@ -78,7 +78,10 @@
       count.className = 'count';
       sum.appendChild(count);
       det.appendChild(sum);
-      for (const p of list) det.appendChild(buildRow(p));
+      for (const p of list) {
+        det.appendChild(buildRow(p));
+        if (p.key === 'ALONG_FT') det.appendChild(buildAnimRow());
+      }
       det._count = count; det._keys = list.map(p => p.key);
       form.appendChild(det);
     }
@@ -144,6 +147,19 @@
       }
     }
     input.id = id;
+    let mults = null;
+    if (p.multipliers) {                              // quick ×n buttons beside the number box
+      mults = document.createElement('div');
+      mults.className = 'mults';
+      for (const m of p.multipliers) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = `${m}x`; b.title = `Multiply by ${m}`;
+        b.addEventListener('click', () => setParam(p.key, params[p.key] * m));
+        mults.appendChild(b);
+      }
+      row.classList.add('has-mults');
+      row.appendChild(mults);
+    }
     const help = p.help ? Object.assign(document.createElement('div'), { className: 'help', textContent: p.help }) : null;
     if (help && p.type === 'choice') row.appendChild(help);      // choice: help sits between label and control
     row.appendChild(input);
@@ -173,6 +189,7 @@
     row.classList.toggle('derived', derived);
     input.disabled = derived || inactive;
     if (range) range.disabled = derived || inactive;
+    for (const b of row.querySelectorAll('.mults button')) b.disabled = derived || inactive;
     if (input !== except) {
       if (p.type === 'color') input.value = expandHex(v);
       else if (p.type === 'text') input.value = v;
@@ -183,6 +200,7 @@
   }
   function syncAll() {
     for (const k in rows) syncRow(k);
+    syncAnimRow();
     for (const det of document.querySelectorAll('#controls details')) updateCount(det);
   }
   function updateCount(det) {
@@ -193,6 +211,7 @@
   // Switch which of height / glidepath / distance is derived. The values currently shown
   // (including the derived one) carry over, so the picture does not jump.
   function setSolveFor(key) {
+    stopAnim();
     if (lastScene) for (const k of APPROACH) params[k] = lastScene.P[k];
     params = RV.normalize({ ...params, SOLVE_FOR: key });
     syncAll();
@@ -200,6 +219,7 @@
   }
 
   function setParam(key, value, source) {
+    if (key === 'ALONG_FT' || key === 'AIM_FT') stopAnim();   // user took over the distance
     const next = RV.normalize({ ...params, [key]: value });
     // keep the default's exact spelling for colors (e.g. "#fff") so it still counts as default
     if (rows[key].p.type === 'color' && expandHex(next[key]) === expandHex(RV.DEFAULTS[key])) next[key] = RV.DEFAULTS[key];
@@ -208,7 +228,77 @@
     if (hasDependents.has(rows[key].p.group))
       for (const k in rows) if (k !== key && rows[k].p.group === rows[key].p.group) syncRow(k);
     updateCount(rows[key].row.closest('details'));
+    syncAnimRow();
     schedule();
+  }
+
+  // ---------------------------------------------------------------- distance animation
+  // Counts the along-track distance down to 0 at ANIM_KT, one step per animation frame. The
+  // distance is computed from wall-clock time since an anchor (not by summing frame times), so
+  // it stays exact at any frame rate; a speed change re-anchors. The other free value
+  // (glidepath when height is derived, height when glidepath is derived) is held constant.
+  const FT_PER_NM = 6076;
+  let anim = null;                           // { raf, t0, along0, kt, frames, fpsT, fps }
+  let animBtn, animNote;
+
+  function buildAnimRow() {
+    const row = document.createElement('div');
+    row.className = 'row anim';
+    animBtn = document.createElement('button');
+    animBtn.type = 'button';
+    animBtn.addEventListener('click', () => (anim ? stopAnim() : startAnim()));
+    animNote = document.createElement('div');
+    animNote.className = 'help';
+    row.append(animBtn, animNote);
+    return row;
+  }
+  function syncAnimRow() {
+    if (!animBtn) return;
+    const allowed = params.SOLVE_FOR !== 'ALONG_FT';
+    animBtn.textContent = anim ? 'Stop' : 'Animate distance to 0';
+    animBtn.disabled = !anim && (!allowed || params.ALONG_FT <= 0);
+    animBtn.classList.toggle('running', !!anim);
+    animBtn.closest('.row').classList.toggle('inactive', !allowed);
+    if (!allowed) animNote.textContent = 'Available when height or glidepath is derived.';
+    else if (anim) animNote.textContent = `${Math.round(params.ALONG_FT).toLocaleString('en-US')} ft to go · ${anim.fps ? anim.fps.toFixed(0) + ' fps' : ''}`;
+    else {
+      const held = params.SOLVE_FOR === 'H_FT' ? 'glidepath' : 'height';
+      const secs = params.ALONG_FT / (params.ANIM_KT * FT_PER_NM / 3600);
+      animNote.textContent = params.ALONG_FT > 0
+        ? `Holds ${held} constant · ${secs.toFixed(1)} s at ${params.ANIM_KT} kt`
+        : 'Distance is already 0.';
+    }
+  }
+  function startAnim() {
+    if (anim || params.SOLVE_FOR === 'ALONG_FT' || params.ALONG_FT <= 0) return;
+    const t = performance.now();
+    anim = { raf: 0, t0: t, along0: params.ALONG_FT, kt: params.ANIM_KT, frames: 0, fpsT: t, fps: 0 };
+    anim.raf = requestAnimationFrame(tick);
+    syncAnimRow();
+  }
+  function stopAnim() {
+    if (!anim) return;
+    cancelAnimationFrame(anim.raf);
+    anim = null;
+    syncAnimRow();
+  }
+  function tick() {
+    if (!anim) return;
+    const now = performance.now();
+    if (params.ANIM_KT !== anim.kt) {                        // speed edited mid-run: re-anchor here
+      anim.t0 = now; anim.along0 = params.ALONG_FT; anim.kt = params.ANIM_KT;
+    }
+    const ftPerSec = anim.kt * FT_PER_NM / 3600;
+    const along = Math.max(0, anim.along0 - ftPerSec * (now - anim.t0) / 1000);
+    params = RV.normalize({ ...params, ALONG_FT: along });
+    syncRow('ALONG_FT');
+    updateCount(rows.ALONG_FT.row.closest('details'));
+    render();                                                 // draw in this frame, not the next
+    anim.frames++;
+    if (now - anim.fpsT >= 500) { anim.fps = anim.frames * 1000 / (now - anim.fpsT); anim.frames = 0; anim.fpsT = now; }
+    if (along <= 0) { stopAnim(); return; }
+    syncAnimRow();
+    anim.raf = requestAnimationFrame(tick);
   }
 
   // ---------------------------------------------------------------- render
@@ -250,7 +340,7 @@
     catch (e) { window.prompt('Copy:', text); }
   }
 
-  $('#btn-reset').addEventListener('click', () => { params = RV.normalize({}); syncAll(); schedule(); });
+  $('#btn-reset').addEventListener('click', () => { stopAnim(); params = RV.normalize({}); syncAll(); schedule(); });
   $('#btn-link').addEventListener('click', () => { flushHash(); copy(location.href, 'Link copied'); });
   // don't lose the last change if the page is closed or reloaded inside the debounce window
   window.addEventListener('pagehide', () => { if (hashTimer) flushHash(); });
@@ -278,6 +368,7 @@
 
   window.addEventListener('hashchange', () => {   // URL edited by hand: it wins over any pending write
     clearTimeout(hashTimer); hashTimer = 0;
+    stopAnim();
     params = RV.normalize(readHash()); syncAll(); schedule();
   });
 

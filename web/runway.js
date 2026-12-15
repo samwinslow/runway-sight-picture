@@ -18,9 +18,9 @@
   // ---------------------------------------------------------------- parameters
   // type: 'number' (default), 'text', 'color', 'choice' (options: [value, label][]). min/max are hard limits; step drives the UI;
   // log: true gives the UI slider a logarithmic scale (for wide ranges); noSlider: number box only;
-  // activeIf(P): the UI disables the control when it returns false.
+  // activeIf(P): the UI disables the control when it returns false; multipliers: quick ×n buttons.
   const PARAMS = [
-    { group: 'Eye & approach', key: 'SOLVE_FOR', label: 'Position Options', type: 'choice', def: 'ALONG_FT',
+    { group: 'Eye & approach', key: 'SOLVE_FOR', label: 'Position Options', type: 'choice', def: 'H_FT',
       options: [['ALONG_FT', 'Distance'], ['H_FT', 'Height'], ['GS_DEG', 'Glidepath']],
       help: 'Choose which of eye height, glidepath angle and along-track distance is calculated from the other two.' },
     { group: 'Eye & approach', key: 'H_FT', label: 'Eye height', unit: 'ft', def: 100, min: 1, max: 20000, step: 1, log: true,
@@ -30,6 +30,9 @@
     { group: 'Eye & approach', key: 'ALONG_FT', label: 'Along-track distance', unit: 'ft',
       def: 100 / Math.tan(3 * Math.PI / 180) - 1000, min: -5000, max: 6076 * 5, step: 1,
       help: 'Horizontal distance from the eye to the threshold, along the extended centerline.' },
+    { group: 'Eye & approach', key: 'ANIM_KT', label: 'Animation ground speed', unit: 'kt', def: 70, min: 1, max: 600, step: 1,
+      noSlider: true, multipliers: [0.5, 2], activeIf: P => P.SOLVE_FOR !== 'ALONG_FT',
+      help: 'Closing speed for “Animate distance to 0” (6076 ft per nautical mile).' },
     { group: 'Eye & approach', key: 'AIM_FT', label: 'Aim point past threshold', unit: 'ft', def: 1000, min: 0, max: 5000, step: 10,
       help: 'Where the glidepath meets the runway.' },
     { group: 'Eye & approach', key: 'LAT_OFFSET_FT', label: 'Lateral offset', unit: 'ft', def: 0, min: -5000, max: 5000, step: 1,

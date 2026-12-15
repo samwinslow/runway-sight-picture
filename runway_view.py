@@ -15,8 +15,9 @@ import math
 # ---------------- parameters ----------------
 H_FT        = 100.0    # eye height above runway (ft)
 GS_DEG      = 3.0       # glidepath angle (deg)
-ALONG_FT    = 908.1     # along-track distance: eye -> threshold, horizontal, along extended centerline (ft)
-SOLVE_FOR   = "ALONG_FT"  # which of H_FT / GS_DEG / ALONG_FT is derived from the other two
+ALONG_FT    = 100.0 / math.tan(math.radians(3.0)) - 1000.0   # along-track distance: eye -> threshold,
+                        # horizontal, along extended centerline (ft); = 908.11, i.e. 100 ft on a 3° glidepath
+SOLVE_FOR   = "H_FT"    # which of H_FT / GS_DEG / ALONG_FT is derived from the other two
                         # (its value above is ignored): H_FT = (ALONG_FT + AIM_FT) * tan(GS_DEG)
 CAM_PITCH_DEG = -2.0    # camera pitch re: true horizontal (parallel to ground plane), deg; negative = nose down;
                         # -GS_DEG = looking at aim point

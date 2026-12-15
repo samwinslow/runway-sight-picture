@@ -11,6 +11,9 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
 - Eye height, glidepath angle and along-track distance (eye to threshold) are tied by
   height = (distance + aim point) × tan(glidepath). **Position Options** picks which one is calculated
   from the other two; its row is locked and shows the computed value.
+- **Animate distance to 0** (below along-track distance, when height or glidepath is derived)
+  counts the distance down to 0 in real time at the configured ground speed (default 70 kt,
+  6076 ft per NM), holding the glidepath (height derived) or the height (glidepath derived).
 - **Visual glidepath aid**: Off / PAPI / VASI with 2 or 4 lights, its own glidepath angle (text box),
   side, position and spacing. Each unit is white when the eye is above its setting angle and red
   below (PAPI 4: +30′/+10′/−10′/−30′; PAPI 2: ±15′; VASI near bar −15′, far bar +15′). The caption
