@@ -17,7 +17,8 @@
 
   // ---------------------------------------------------------------- parameters
   // type: 'number' (default), 'text', 'color', 'choice' (options: [value, label][]). min/max are hard limits; step drives the UI;
-  // log: true gives the UI slider a logarithmic scale (for wide ranges).
+  // log: true gives the UI slider a logarithmic scale (for wide ranges); noSlider: number box only;
+  // activeIf(P): the UI disables the control when it returns false.
   const PARAMS = [
     { group: 'Eye & approach', key: 'SOLVE_FOR', label: 'Position Options', type: 'choice', def: 'ALONG_FT',
       options: [['ALONG_FT', 'Distance'], ['H_FT', 'Height'], ['GS_DEG', 'Glidepath']],
@@ -66,6 +67,30 @@
       help: 'Across the runway.' },
     { group: 'Designator', key: 'DES_STROKE_Z', label: 'Horizontal stroke thickness', unit: 'ft', def: 10, min: 0.25, max: 60, step: 0.25,
       help: 'Along the runway. Larger than the vertical width to offset foreshortening.' },
+
+    { group: 'Visual glidepath aid', key: 'VGSI_TYPE', label: 'Type', type: 'choice', def: 'OFF',
+      options: [['OFF', 'Off'], ['PAPI', 'PAPI'], ['VASI', 'VASI']],
+      help: 'Each light unit shows white when the eye is above its setting angle and red when below.' },
+    { group: 'Visual glidepath aid', key: 'VGSI_LIGHTS', label: 'Lights', type: 'choice', def: '4',
+      options: [['4', '4 lights'], ['2', '2 lights']], activeIf: P => P.VGSI_TYPE !== 'OFF',
+      help: 'PAPI: 4 units at glidepath +30′, +10′, −10′, −30′ (inner to outer), or 2 units at ±15′. ' +
+            'VASI: near bar at −15′, far bar at +15′, with 1 or 2 units per bar.' },
+    { group: 'Visual glidepath aid', key: 'VGSI_GS_DEG', label: 'Glidepath angle', unit: '°', def: 3.0, min: 0.5, max: 10,
+      step: 0.01, noSlider: true, activeIf: P => P.VGSI_TYPE !== 'OFF' },
+    { group: 'Visual glidepath aid', key: 'VGSI_SIDE', label: 'Side', type: 'choice', def: 'L',
+      options: [['L', 'Left'], ['R', 'Right']], activeIf: P => P.VGSI_TYPE !== 'OFF' },
+    { group: 'Visual glidepath aid', key: 'VGSI_POS_FT', label: 'Distance past threshold', unit: 'ft', def: 1000, min: 0, max: 5000,
+      step: 10, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'PAPI row, or the midpoint between the VASI bars.' },
+    { group: 'Visual glidepath aid', key: 'VGSI_EDGE_FT', label: 'Offset from runway edge', unit: 'ft', def: 50, min: 0, max: 500,
+      step: 1, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Runway edge to the nearest light unit.' },
+    { group: 'Visual glidepath aid', key: 'VGSI_SPACING_FT', label: 'Unit spacing', unit: 'ft', def: 30, min: 5, max: 100,
+      step: 1, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Between adjacent light units across the runway.' },
+    { group: 'Visual glidepath aid', key: 'VASI_BAR_SEP_FT', label: 'VASI bar separation', unit: 'ft', def: 700, min: 100, max: 2000,
+      step: 10, activeIf: P => P.VGSI_TYPE === 'VASI' },
+    { group: 'Visual glidepath aid', key: 'VGSI_LIGHT_FT', label: 'Light size', unit: 'ft', def: 2, min: 0.1, max: 20,
+      step: 0.1, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Apparent diameter of each light, drawn to scale.' },
+    { group: 'Visual glidepath aid', key: 'VGSI_MIN_PX', label: 'Minimum drawn size', unit: 'px', def: 2, min: 0, max: 20,
+      step: 0.5, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Lights smaller than this are drawn at this diameter so they stay visible.' },
 
     { group: 'Glyph shape', key: 'BOWL', label: '5/6/9 bowl height', unit: 'box', def: 0.55, min: 0.1, max: 0.9, step: 0.01 },
     { group: 'Glyph shape', key: 'ASC_LEAN', label: '6/9 ascender lean', unit: 'box', def: 0.6, min: 0, max: 1, step: 0.01 },
@@ -224,6 +249,34 @@
     return { H, gs, along, d_aim };
   }
 
+  // ------------------------------------------------ visual glidepath indicator
+  // Light units sit on the ground beside the runway. Each has a setting angle: it shows white
+  // when the eye is above that angle (measured from the light to the eye) and red when below.
+  const MIN = 1 / 60;   // one minute of arc, deg
+  function buildVgsi(P, d_thr, hw, eye, warnings) {
+    if (P.VGSI_TYPE === 'OFF') return null;
+    const n = Number(P.VGSI_LIGHTS), gs = P.VGSI_GS_DEG;
+    const side = P.VGSI_SIDE === 'R' ? 1 : -1;
+    const xAt = i => side * (hw + P.VGSI_EDGE_FT + i * P.VGSI_SPACING_FT);   // i = 0 nearest the runway
+    const z0 = d_thr + P.VGSI_POS_FT;
+    const units = [];
+    if (P.VGSI_TYPE === 'PAPI') {
+      const offs = n === 4 ? [30, 10, -10, -30] : [15, -15];               // inner -> outer, minutes
+      offs.forEach((m, i) => units.push({ x: xAt(i), z: z0, set: gs + m * MIN, bar: null }));
+    } else {
+      const per = n === 4 ? 2 : 1;
+      for (const [bar, m, z] of [['near', -15, z0 - P.VASI_BAR_SEP_FT / 2], ['far', 15, z0 + P.VASI_BAR_SEP_FT / 2]])
+        for (let i = 0; i < per; i++) units.push({ x: xAt(i), z, set: gs + m * MIN, bar });
+    }
+    for (const u of units) {
+      u.eyeDeg = deg(Math.atan2(eye[1], Math.hypot(u.x - eye[0], u.z - eye[2])));
+      u.white = u.eyeDeg > u.set;
+      if (u.z <= eye[2]) warnings.push('The eye is past the visual glidepath lights.');
+    }
+    return { type: P.VGSI_TYPE, n, gs, units };
+  }
+  const RED = '#ff2a1f', WHITE = '#ffffff';
+
   // -------------------------------------------------------------------- scene
   const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -313,6 +366,8 @@
     }
     if (cl_span <= 0) warnings.push('Runway is too short for numbers at both ends plus a centerline.');
     if (d_thr <= 0) warnings.push('The eye is past the threshold; geometry behind the camera is clipped.');
+    const vgsi = buildVgsi(P, d_thr, hw, eye, warnings);
+    for (let i = warnings.length - 1; i > 0; i--) if (warnings.indexOf(warnings[i]) < i) warnings.splice(i, 1);
 
     // Perspective projection of a ground polygon: to camera space, clip at the near plane,
     // then project. With every vertex in front of the camera this is a plain projection.
@@ -329,16 +384,23 @@
       }
       return out.map(([x, y, z]) => [cx + f * x / z, cy - f * y / z]);
     };
+    // A light as a projected disc: [x, y, r] (r = true size, at least the minimum), or null if behind.
+    const projLight = u => {
+      const [x, y, z] = cam([u.x, 0, u.z]);
+      if (z < NEAR_FT) return null;
+      return [cx + f * x / z, cy - f * y / z, Math.max(P.VGSI_MIN_PX / 2, f * (P.VGSI_LIGHT_FT / 2) / z)];
+    };
 
     return {
       P, warnings, f, cx, cy, W, Hpx, pitch, yaw, eye, d_aim, d_thr, d_end, hw, corners, aim,
       dip, y_eye_level, y_vis_hor, w_thr, w_end, dep_thr, dep_end, view_D_over_W,
-      G, des_polys, des_total_w, cw, cl_stripes, n_cl, cam, proj, projPoly,
+      G, des_polys, des_total_w, cw, cl_stripes, n_cl, cam, proj, projPoly, vgsi, projLight,
     };
   }
 
-  // Ground features (runway, centerline, designator) through a polygon projector.
-  function runwaySvg(S, projPoly) {
+  // Ground features (runway, centerline, designator, VGSI lights) through a polygon projector
+  // and a light projector (unit -> [x, y, r] or null).
+  function runwaySvg(S, projPoly, projLight) {
     const P = S.P;
     const out = [];
     const rw = projPoly(S.corners);
@@ -349,6 +411,13 @@
     }
     const polys = S.des_polys.map(poly => projPoly(poly.map(([x, z]) => [x, 0, z]))).filter(p => p.length >= 3);
     out.push(`<path d="${pathD(polys)}" fill="${P.COL_MARKING}" fill-rule="nonzero"/>`);
+    if (S.vgsi) {
+      const dots = S.vgsi.units.map(u => {
+        const c = projLight(u);
+        return c && `<circle cx="${fx(c[0], 3)}" cy="${fx(c[1], 3)}" r="${fx(c[2], 3)}" fill="${u.white ? WHITE : RED}"/>`;
+      }).filter(Boolean);
+      out.push(`<g class="vgsi">${dots.join('')}</g>`);
+    }
     return out.join('\n');
   }
 
@@ -363,7 +432,23 @@
       `runway spans ${fx(S.dep_thr - S.dep_end, 2)}° vertically`,
       `Rectilinear projection, ${fx(P.HFOV_DEG, 0)}° horizontal FOV. View at ${fx(S.view_D_over_W, 3)}× image width ` +
       `(e.g. 1 m wide → ${fx(S.view_D_over_W, 2)} m away) for true angular size.`,
-    ];
+    ].concat(S.vgsi ? [vgsiCaption(S)] : []);
+  }
+
+  function vgsiCaption(S) {
+    const V = S.vgsi, P = S.P;
+    const col = u => (u.white ? 'white' : 'red');
+    const where = `${P.VGSI_SIDE === 'R' ? 'right' : 'left'} side, ${comma(P.VGSI_POS_FT, 0)}′ past threshold`;
+    let seen;
+    if (V.type === 'PAPI') {
+      const lr = [...V.units].sort((a, b) => a.x - b.x);                   // left to right as seen
+      seen = lr.map(col).join(' ') + ' (left to right)';
+    } else {
+      const near = V.units.filter(u => u.bar === 'near'), far = V.units.filter(u => u.bar === 'far');
+      seen = `far bar ${col(far[0])} over near bar ${col(near[0])}`;
+    }
+    const mid = V.units.reduce((a, u) => a + u.eyeDeg, 0) / V.units.length;
+    return `${V.type}, ${V.n} lights, ${fx(V.gs, 2)}° glidepath, ${where}: ${seen} · eye ${fx(mid, 2)}° above the lights`;
   }
 
   // ------------------------------------------------------- perspective view
@@ -411,7 +496,7 @@
     A('<text x="20" y="22" font-size="11" fill="#222">pitch</text>');
     A(`<text x="${pyFloat(cx)}" y="${Hpx - 38}" font-size="11" text-anchor="middle" fill="#222">azimuth</text>`);
 
-    A(runwaySvg(S, S.projPoly));
+    A(runwaySvg(S, S.projPoly, S.projLight));
 
     captionLines(S).forEach((t, i) =>
       A(`<text x="60" y="${Hpx - 110 + i * 18}" font-size="13" fill="#111">${t}</text>`));
@@ -433,7 +518,8 @@
     A(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fx(PW, 2)} ${fx(PH, 2)}" width="${fx(PW, 2)}" ` +
       `height="${fx(PH, 2)}" font-family="Helvetica, Arial, sans-serif">`);
     A(`<rect width="${fx(PW, 2)}" height="${fx(PH, 2)}" fill="${P.COL_GROUND}"/>`);
-    A(runwaySvg(S, pts => pts.map(plan)));
+    A(runwaySvg(S, pts => pts.map(plan),
+      u => [...plan([u.x, 0, u.z]), Math.max(P.VGSI_MIN_PX / 2, P.VGSI_LIGHT_FT / 2 * s_p)]));
 
     const lx = p_cx + S.hw * s_p + 12;
     for (const [label, z] of [['threshold', S.d_thr], [`aim point (${comma(P.AIM_FT, 0)}′)`, S.d_aim], ['far end', S.d_end]]) {

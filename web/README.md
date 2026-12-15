@@ -11,6 +11,10 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
 - Eye height, glidepath angle and along-track distance (eye to threshold) are tied by
   height = (distance + aim point) × tan(glidepath). **Position Options** picks which one is calculated
   from the other two; its row is locked and shows the computed value.
+- **Visual glidepath aid**: Off / PAPI / VASI with 2 or 4 lights, its own glidepath angle (text box),
+  side, position and spacing. Each unit is white when the eye is above its setting angle and red
+  below (PAPI 4: +30′/+10′/−10′/−30′; PAPI 2: ±15′; VASI near bar −15′, far bar +15′). The caption
+  states what the eye sees. Lights are drawn to scale, with a configurable minimum drawn size.
 - Tabs: **Pilot's view** (perspective), **Top-down** (orthographic) and **Glyph sheet** (all
   ten designator digits, to scale).
 - **Copy link** puts the current settings in the URL; **Download SVG** saves the current view.
@@ -43,3 +47,4 @@ precision.
 - Azimuth and pitch scale ticks are generated for the actual field of view, and only ticks
   inside the image are drawn.
 - Designator characters other than 0–9 are skipped with a warning instead of raising an error.
+- The visual glidepath aid (PAPI / VASI) exists only in the JS version.

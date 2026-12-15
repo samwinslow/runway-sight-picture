@@ -16,6 +16,7 @@
   const APPROACH = ['H_FT', 'GS_DEG', 'ALONG_FT'];
   const isDerived = key => key === params.SOLVE_FOR;
   const counts = key => key !== 'SOLVE_FOR' && !isDerived(key) && params[key] !== RV.DEFAULTS[key];
+  const hasDependents = new Set(RV.PARAMS.filter(p => p.activeIf).map(p => p.group));
 
   function readHash() {
     const q = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -104,16 +105,17 @@
 
     let input, range = null;
     if (p.type === 'choice') {
+      const solve = p.key === 'SOLVE_FOR';          // the approach solver gets adjustable/derived tags
       input = document.createElement('div');
-      input.className = 'seg'; input.setAttribute('role', 'radiogroup');
+      input.className = solve ? 'seg solve' : 'seg'; input.setAttribute('role', 'radiogroup');
       for (const [value, text] of p.options) {
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.value = value;
         const nm = document.createElement('span'); nm.className = 'opt'; nm.textContent = text;
-        const tag = document.createElement('span'); tag.className = 'tag';
-        b.append(nm, tag);
+        b.append(nm);
+        if (solve) { const tag = document.createElement('span'); tag.className = 'tag'; b.append(tag); }
         b.setAttribute('role', 'radio');
-        b.addEventListener('click', () => setSolveFor(value));
+        b.addEventListener('click', () => (solve ? setSolveFor(value) : setParam(p.key, value)));
         input.appendChild(b);
       }
       row.classList.add('choice');
@@ -128,13 +130,17 @@
       input.min = p.min; input.max = p.max; input.step = p.step;
       input.addEventListener('input', () => { if (input.value !== '' && Number.isFinite(+input.value)) setParam(p.key, +input.value, input); });
       input.addEventListener('change', () => syncRow(p.key));
-      range = document.createElement('input'); range.type = 'range';
-      if (p.log) {
-        range.min = 0; range.max = LOG_STEPS; range.step = 1;
-        range.addEventListener('input', () => setParam(p.key, fromLog(p, +range.value), range));
+      if (p.noSlider) {
+        row.classList.add('noslider');                 // number box only
       } else {
-        range.min = p.min; range.max = p.max; range.step = p.step;
-        range.addEventListener('input', () => setParam(p.key, +range.value, range));
+        range = document.createElement('input'); range.type = 'range';
+        if (p.log) {
+          range.min = 0; range.max = LOG_STEPS; range.step = 1;
+          range.addEventListener('input', () => setParam(p.key, fromLog(p, +range.value), range));
+        } else {
+          range.min = p.min; range.max = p.max; range.step = p.step;
+          range.addEventListener('input', () => setParam(p.key, +range.value, range));
+        }
       }
     }
     input.id = id;
@@ -150,18 +156,23 @@
   function syncRow(key, except) {
     const { p, row, input, range } = rows[key];
     const v = params[key];
+    const inactive = !!p.activeIf && !p.activeIf(params);
+    row.classList.toggle('inactive', inactive);
     if (p.type === 'choice') {
       for (const b of input.children) {
         const on = b.dataset.value === v;
         b.setAttribute('aria-checked', String(on));
-        b.querySelector('.tag').textContent = on ? 'derived' : 'adjustable';
+        b.disabled = inactive;
+        const tag = b.querySelector('.tag');
+        if (tag) tag.textContent = on ? 'derived' : 'adjustable';
       }
+      row.classList.toggle('changed', counts(key));
       return;
     }
     const derived = isDerived(key);
     row.classList.toggle('derived', derived);
-    input.disabled = derived;
-    if (range) range.disabled = derived;
+    input.disabled = derived || inactive;
+    if (range) range.disabled = derived || inactive;
     if (input !== except) {
       if (p.type === 'color') input.value = expandHex(v);
       else if (p.type === 'text') input.value = v;
@@ -194,6 +205,8 @@
     if (rows[key].p.type === 'color' && expandHex(next[key]) === expandHex(RV.DEFAULTS[key])) next[key] = RV.DEFAULTS[key];
     params = next;
     syncRow(key, source);
+    if (hasDependents.has(rows[key].p.group))
+      for (const k in rows) if (k !== key && rows[k].p.group === rows[key].p.group) syncRow(k);
     updateCount(rows[key].row.closest('details'));
     schedule();
   }
