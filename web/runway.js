@@ -72,7 +72,7 @@
     { group: 'Designator (numbers)', key: 'DES_STROKE_Z', label: 'Horizontal stroke thickness', unit: 'ft', def: 10, min: 0.25, max: 60, step: 0.25,
       help: 'Along the runway. Larger than the vertical width to offset foreshortening.' },
 
-    { group: 'Stripes and markings', key: 'RWY_TYPE', label: 'Runway type', type: 'choice', def: 'VISUAL',
+    { group: 'Stripes and markings', key: 'RWY_TYPE', label: 'Runway type', type: 'choice', def: 'NONPRECISION',
       options: [['VISUAL', 'Visual'], ['NONPRECISION', 'Nonprecision'], ['PRECISION', 'Precision']],
       presets: {                    // choosing a type sets these; each can still be changed afterwards
         VISUAL: { THR_MODE: 'OFF', TDZ_MODE: 'OFF', AIMPT_MODE: 'OFF' },
@@ -80,7 +80,7 @@
         PRECISION: { THR_MODE: 'AUTO', TDZ_MODE: 'ON', AIMPT_MODE: 'ON' },
       } },
     // threshold stripes: Auto picks the count from runway width (60 ft: 4, 75: 6, 100: 8, 150: 12, 200: 16)
-    { group: 'Stripes and markings', key: 'THR_MODE', label: 'Threshold stripes', type: 'choice', def: 'OFF',
+    { group: 'Stripes and markings', key: 'THR_MODE', label: 'Threshold stripes', type: 'choice', def: 'AUTO',
       options: [['OFF', 'Off'], ['AUTO', 'Auto'], ['MANUAL', 'Manual']] },
     { group: 'Stripes and markings', key: 'THR_COUNT', label: 'Stripe count', def: 6, min: 2, max: 40, step: 2, noSlider: true,
       activeIf: P => P.THR_MODE === 'MANUAL' },
@@ -99,7 +99,7 @@
     // 30 ft aiming bars and 6 ft TDZ bars 5 ft apart, inner edges 72 ft apart).
     { group: 'Stripes and markings', key: 'TDZ_MODE', label: 'Touchdown zone', type: 'choice', def: 'OFF',
       options: [['OFF', 'Off'], ['ON', 'On']] },
-    { group: 'Stripes and markings', key: 'AIMPT_MODE', label: 'Aiming point', type: 'choice', def: 'OFF',
+    { group: 'Stripes and markings', key: 'AIMPT_MODE', label: 'Aiming point', type: 'choice', def: 'ON',
       options: [['OFF', 'Off'], ['ON', 'On']] },
     { group: 'Stripes and markings', key: 'AIMPT_POS_FT', label: 'Aiming point start', unit: 'ft', def: 1000, min: 100, max: 3000, step: 10,
       activeIf: P => P.AIMPT_MODE === 'ON' },
@@ -110,10 +110,10 @@
     { group: 'Stripes and markings', key: 'TDZ_LEN_FT', label: 'TDZ bar length', unit: 'ft', def: 75, min: 10, max: 300, step: 1,
       activeIf: P => P.TDZ_MODE === 'ON' },
 
-    { group: 'Visual glidepath aid', key: 'VGSI_TYPE', label: 'Type', type: 'choice', def: 'OFF',
+    { group: 'Visual glidepath aid', key: 'VGSI_TYPE', label: 'Type', type: 'choice', def: 'VASI',
       options: [['OFF', 'Off'], ['PAPI', 'PAPI'], ['VASI', 'VASI']],
       help: '' },
-    { group: 'Visual glidepath aid', key: 'VGSI_LIGHTS', label: 'Lights', type: 'choice', def: '4',
+    { group: 'Visual glidepath aid', key: 'VGSI_LIGHTS', label: 'Lights', type: 'choice', def: '2',
       options: [['4', '4 lights'], ['2', '2 lights']], activeIf: P => P.VGSI_TYPE !== 'OFF',
       help: '' },
     { group: 'Visual glidepath aid', key: 'VGSI_GS_DEG', label: 'Glidepath angle', unit: '°', def: 3.0, min: 0.5, max: 10,
@@ -158,6 +158,9 @@
 
     { group: 'Image', key: 'W', label: 'Width', unit: 'px', def: 1600, min: 200, max: 6000, step: 10 },
     { group: 'Image', key: 'Hpx', label: 'Height', unit: 'px', def: 900, min: 200, max: 6000, step: 10 },
+    { group: 'Image', key: 'SHOW_SCALES', label: 'Show pitch/azimuth ticks', type: 'bool', def: false },
+    { group: 'Image', key: 'SHOW_VALUES', label: 'Show parameter values on image', type: 'bool', def: false,
+      help: 'Caption, eye-level line, visible-horizon label and camera-pitch marker.' },
   ];
 
   const DEFAULTS = Object.fromEntries(PARAMS.map(p => [p.key, p.def]));
@@ -171,6 +174,8 @@
       if (p.type === 'text') v = String(v);
       else if (p.type === 'choice') v = p.options.some(([o]) => o === v) ? v : p.def;
       else if (p.type === 'color') v = COLOR_RE.test(String(v)) ? String(v) : p.def;
+      else if (p.type === 'bool') v = typeof v === 'boolean' ? v
+        : /^(1|true|on|yes)$/i.test(String(v)) ? true : /^(0|false|off|no)$/i.test(String(v)) ? false : p.def;
       else {
         v = Number(v);
         if (!Number.isFinite(v)) v = p.def;
@@ -596,51 +601,62 @@
     const yg = Math.min(Hpx, Math.max(0, S.y_vis_hor));
     A(`<rect width="${W}" height="${Hpx}" fill="${P.COL_SKY}"/>`);
     A(`<rect y="${fx(yg, 2)}" width="${W}" height="${fx(Hpx - yg, 2)}" fill="${P.COL_GROUND}"/>`);
-    A('<g class="advanced">');   // descriptive overlays: shown only with "Show advanced options"
-    A(`<line x1="0" x2="${W}" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" ` +
-      `stroke-dasharray="6 5" stroke-width="1"/>`);
-    A(`<text x="${W - 12}" y="${fx(S.y_eye_level - 6, 1)}" text-anchor="end" font-size="13" fill="${ink.eye}">` +
-      `eye level (0°)</text>`);
-    A(`<text x="${W - 12}" y="${fx(S.y_vis_hor + 17, 1)}" text-anchor="end" font-size="13" fill="${ink.vis}">` +
-      `visible horizon (dip ${fx(S.dip, 2)}°)</text>`);
-    A('</g>');
+    // descriptive overlays (SHOW_VALUES); class="advanced" also hides them in the app unless advanced options are on
+    if (P.SHOW_VALUES) {
+      A('<g class="advanced">');
+      A(`<line x1="0" x2="${W}" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" ` +
+        `stroke-dasharray="6 5" stroke-width="1"/>`);
+      A(`<text x="${W - 12}" y="${fx(S.y_eye_level - 6, 1)}" text-anchor="end" font-size="13" fill="${ink.eye}">` +
+        `eye level (0°)</text>`);
+      A(`<text x="${W - 12}" y="${fx(S.y_vis_hor + 17, 1)}" text-anchor="end" font-size="13" fill="${ink.vis}">` +
+        `visible horizon (dip ${fx(S.dip, 2)}°)</text>`);
+      A('</g>');
+    }
 
     // pitch scale (left): angle re: line of sight, exact gnomonic spacing f*tan(e)
-    const halfV = deg(Math.atan((Hpx / 2) / f));
-    const E = Math.min(89, Math.max(25, Math.ceil(halfV) + 1));
-    for (let e = -E; e < E; e++) {
-      const y = cy - f * Math.tan(rad(e));
-      if (y >= 10 && y <= Hpx - 100) {
-        const L = e % 5 === 0 ? 16 : 8;
-        A(`<line x1="0" x2="${L}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="${ink.main}" stroke-width="1"/>`);
-        if (e % 5 === 0) A(`<text x="20" y="${fx(y + 4, 1)}" font-size="12" fill="${ink.main}">${Math.abs(e)}°</text>`);
-      }
+    if (P.SHOW_SCALES) {
+      const halfV = deg(Math.atan((Hpx / 2) / f));
+      const E = Math.min(89, Math.max(25, Math.ceil(halfV) + 1));
+      for (let e = -E; e < E; e++) {
+        const y = cy - f * Math.tan(rad(e));
+        if (y >= 10 && y <= Hpx - 100) {
+          const L = e % 5 === 0 ? 16 : 8;
+          A(`<line x1="0" x2="${L}" y1="${fx(y, 2)}" y2="${fx(y, 2)}" stroke="${ink.main}" stroke-width="1"/>`);
+          if (e % 5 === 0) A(`<text x="20" y="${fx(y + 4, 1)}" font-size="12" fill="${ink.main}">${Math.abs(e)}°</text>`);
+        }
     }
-    A('<g class="advanced">');
-    A(`<line x1="0" x2="16" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" stroke-width="2"/>`);
-    A(`<text x="58" y="${fx(S.y_eye_level - 6, 1)}" font-size="12" font-weight="bold" fill="${ink.eye}">` +
-      `${signed(P.CAM_PITCH_DEG, 1)}° (camera pitch)</text>`);
-    A('</g>');
+    }
+    if (P.SHOW_VALUES) {
+      A('<g class="advanced">');
+      A(`<line x1="0" x2="16" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" stroke-width="2"/>`);
+      A(`<text x="58" y="${fx(S.y_eye_level - 6, 1)}" font-size="12" font-weight="bold" fill="${ink.eye}">` +
+        `${signed(P.CAM_PITCH_DEG, 1)}° (camera pitch)</text>`);
+      A('</g>');
+    }
 
     // azimuth scale (bottom)
-    const K = Math.ceil(P.HFOV_DEG / 2);
-    for (let k = -K; k <= K; k++) {
-      const x = cx + f * Math.tan(rad(k));
-      if (x < -1e-9 || x > W + 1e-9) continue;
-      const L = k % 10 === 0 ? 16 : 8;
-      A(`<line x1="${fx(x, 2)}" x2="${fx(x, 2)}" y1="${Hpx}" y2="${Hpx - L}" stroke="${ink.main}" stroke-width="1"/>`);
-      if (k % 10 === 0 && Math.abs(k) < P.HFOV_DEG / 2)
-        A(`<text x="${fx(x, 1)}" y="${Hpx - 22}" font-size="12" text-anchor="middle" fill="${ink.main}">${k}°</text>`);
+    if (P.SHOW_SCALES) {
+      const K = Math.ceil(P.HFOV_DEG / 2);
+      for (let k = -K; k <= K; k++) {
+        const x = cx + f * Math.tan(rad(k));
+        if (x < -1e-9 || x > W + 1e-9) continue;
+        const L = k % 10 === 0 ? 16 : 8;
+        A(`<line x1="${fx(x, 2)}" x2="${fx(x, 2)}" y1="${Hpx}" y2="${Hpx - L}" stroke="${ink.main}" stroke-width="1"/>`);
+        if (k % 10 === 0 && Math.abs(k) < P.HFOV_DEG / 2)
+          A(`<text x="${fx(x, 1)}" y="${Hpx - 22}" font-size="12" text-anchor="middle" fill="${ink.main}">${k}°</text>`);
     }
     A(`<text x="20" y="22" font-size="11" fill="${ink.main}">pitch</text>`);
     A(`<text x="${pyFloat(cx)}" y="${Hpx - 38}" font-size="11" text-anchor="middle" fill="${ink.main}">azimuth</text>`);
+    }
 
     A(runwaySvg(S, S.projPoly, S.projLight));
 
-    A('<g class="advanced">');
-    captionLines(S).forEach((t, i) =>
-      A(`<text x="60" y="${Hpx - 110 + i * 18}" font-size="13" fill="${ink.cap}">${t}</text>`));
-    A('</g>');
+    if (P.SHOW_VALUES) {
+      A('<g class="advanced">');
+      captionLines(S).forEach((t, i) =>
+        A(`<text x="60" y="${Hpx - 110 + i * 18}" font-size="13" fill="${ink.cap}">${t}</text>`));
+      A('</g>');
+    }
     A('</svg>');
     return o.join('\n');
   }

@@ -10,7 +10,10 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
   `presets.js`; add an entry (name + params, e.g. from **Copy params JSON**) to add a button.
 - **Show advanced options** (bottom of the sidebar, remembered per browser) reveals the
   centerline, digit size/spacing/strokes, glyph shape, horizon, top-down and glyph-sheet settings,
-  the Glyph sheet tab, and the Copy params JSON / Download SVG buttons. Hidden settings still apply.
+  the Glyph sheet tab, the Copy params JSON button, and **Image → Show parameter
+  values on image** (caption, eye-level line, visible-horizon label, camera-pitch marker; off by
+  default, and never drawn in the app while advanced options are hidden). Hidden settings still apply.
+- **Image → Show pitch/azimuth ticks** (off by default) turns the angle scales on or off.
 - Every parameter has a slider and a number box, grouped in the sidebar. Changed values are
   highlighted and have a ↺ reset.
 - Eye height, glidepath angle and along-track distance (eye to threshold) are tied by
@@ -36,7 +39,7 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
   states what the eye sees. Lights are drawn to scale, with a configurable minimum drawn size.
 - Tabs: **Pilot's view** (perspective), **Top-down** (orthographic) and **Glyph sheet** (all
   ten designator digits, to scale).
-- **Copy link** puts the current settings in the URL; **Download SVG** saves the current view.
+- **Copy link** puts the current settings in the URL; **Download SVG** (centered below the image) saves the current view.
 
 The perspective image is exact when viewed with its width W at a distance of
 0.866 × W (for the default 60° FOV; shown in the caption for any FOV).

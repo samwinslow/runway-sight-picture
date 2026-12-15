@@ -17,7 +17,7 @@
   const ADVANCED_GROUPS = new Set(['Centerline', 'Glyph shape', 'Horizon', 'Top-down view', 'Glyph sheet']);
   const ADVANCED_KEYS = new Set(['DES_HT', 'DES_CHAR_W', 'DES_SPACING', 'DES_STROKE_X', 'DES_STROKE_Z',
     'THR_START_FT', 'THR_LEN_FT', 'THR_W_FT', 'THR_GAP_FT', 'THR_CENTER_GAP_FT',
-    'AIMPT_POS_FT', 'AIMPT_LEN_FT', 'TDZ_INTERVAL_FT', 'TDZ_LEN_FT']);
+    'AIMPT_POS_FT', 'AIMPT_LEN_FT', 'TDZ_INTERVAL_FT', 'TDZ_LEN_FT', 'SHOW_VALUES']);
   let svgText = '';
   let lastScene = null;
   const APPROACH = ['H_FT', 'GS_DEG', 'ALONG_FT'];
@@ -51,7 +51,8 @@
   }
   function writeHash() {
     const q = new URLSearchParams();
-    for (const p of RV.PARAMS) if (!isDerived(p.key) && !isDefault(p.key)) q.set(p.key, params[p.key]);
+    for (const p of RV.PARAMS) if (!isDerived(p.key) && !isDefault(p.key))
+      q.set(p.key, p.type === 'bool' ? (params[p.key] ? '1' : '0') : params[p.key]);
     const h = q.toString();
     if (location.hash.replace(/^#/, '') === h) return;          // nothing to update
     history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
@@ -176,6 +177,10 @@
         const r = other && RV.reciprocal(input.value);
         if (r !== null && r !== undefined) setParam(other, r);
       });
+    } else if (p.type === 'bool') {
+      input = document.createElement('input'); input.type = 'checkbox';
+      input.addEventListener('change', () => setParam(p.key, input.checked, input));
+      row.classList.add('bool');
     } else if (p.type === 'color') {
       input = document.createElement('input'); input.type = 'color';
       input.addEventListener('input', () => setParam(p.key, input.value, input));
@@ -244,6 +249,7 @@
     if (input !== except) {
       if (p.type === 'color') input.value = expandHex(v);
       else if (p.type === 'text') input.value = v;
+      else if (p.type === 'bool') input.checked = v;
       else input.value = Number(v.toFixed(Math.max(decimals(p.step), 0) + 2));
     }
     if (range && range !== except) range.value = p.log ? toLog(p, v) : v;
@@ -381,9 +387,8 @@
     showDerived(S);
     if (params.THR_MODE === 'AUTO') rows.THR_COUNT.input.value = S.thr_n;   // show the automatic count
     svgText = view === 'plan' ? RV.renderPlan(S) : view === 'glyphs' ? RV.renderGlyphSheet(S) : RV.renderPerspective(S);
-    const stage = $('#stage');
-    stage.innerHTML = svgText;
-    stage.classList.toggle('tall', view === 'plan');
+    $('#view').innerHTML = svgText;
+    $('#stage').classList.toggle('tall', view === 'plan');
     $('#warnings').textContent = S.warnings.join('  ·  ');
   }
 

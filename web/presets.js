@@ -5,19 +5,19 @@
 window.RunwayPresets = [
   {
     name: 'Visual runway',
-    // the defaults (visual markings: numbers and centerline only) on a 3,000 × 75 ft runway;
+    // visual markings (numbers and centerline only, no glidepath lights) on a 3,000 × 75 ft runway;
     // no threshold stripes, so the numbers start closer to the threshold
-    params: { RWY_LEN: 3000, RWY_WID: 75, RWY_TYPE: 'VISUAL', DES_START: 90 },
+    params: { RWY_LEN: 3000, RWY_WID: 75, RWY_TYPE: 'VISUAL', THR_MODE: 'OFF', AIMPT_MODE: 'OFF', VGSI_TYPE: 'OFF', DES_START: 90 },
   },
   {
     name: 'Visual runway, upslope (+2%)',
     // same as Visual runway, rising 2 ft per 100 ft away from the approach end
-    params: { RWY_LEN: 3000, RWY_WID: 75, RWY_TYPE: 'VISUAL', DES_START: 90, SLOPE_PCT: 2 },
+    params: { RWY_LEN: 3000, RWY_WID: 75, RWY_TYPE: 'VISUAL', THR_MODE: 'OFF', AIMPT_MODE: 'OFF', VGSI_TYPE: 'OFF', DES_START: 90, SLOPE_PCT: 2 },
   },
   {
     name: 'Visual runway, downslope (−2%)',
     // same as Visual runway, falling 2 ft per 100 ft away from the approach end
-    params: { RWY_LEN: 3000, RWY_WID: 75, RWY_TYPE: 'VISUAL', DES_START: 90, SLOPE_PCT: -2 },
+    params: { RWY_LEN: 3000, RWY_WID: 75, RWY_TYPE: 'VISUAL', THR_MODE: 'OFF', AIMPT_MODE: 'OFF', VGSI_TYPE: 'OFF', DES_START: 90, SLOPE_PCT: -2 },
   },
   {
     name: 'Non-precision with aiming point',

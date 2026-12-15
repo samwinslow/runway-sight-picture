@@ -42,6 +42,7 @@
   .row input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
   .row input[type=number], .row input[type=text] { width: 100%; font: 13px var(--mono); padding: 3px 5px;
        border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); text-align: right; }
+  .row.bool input[type=checkbox] { justify-self: end; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
   .row input[type=color] { width: 100%; height: 26px; padding: 0 2px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
   .help { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
   .row.choice { grid-template-columns: 1fr; }
@@ -53,6 +54,8 @@
   body:not(.show-advanced) .advanced { display: none !important; }
   .adv-toggle { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 0 0;
                 border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); cursor: pointer; }
+  .credit { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .credit a { color: inherit; }
   .adv-toggle input { accent-color: var(--accent); }
   .row.anim { grid-template-columns: 1fr; padding-top: 0; }
   .row.anim button { width: 100%; font-weight: 600; color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
@@ -100,6 +103,12 @@
   .stage { flex: 1; overflow: auto; padding: 16px; background: var(--view-bg); min-height: 0; }
   .stage svg { display: block; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .stage.fit svg { width: 100%; height: auto; }
+  /* the frame hugs the image so the button row below it centers on the image */
+  .frame { width: max-content; }
+  .stage.fit .frame { width: auto; }
+  .stage.fit.tall .frame { width: fit-content; max-width: 100%; }
+  .frame .below { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 4px; }
+  .frame .hint { margin: 0; font-size: 13px; font-style: italic; color: var(--muted); }
   .stage.fit.tall svg { width: auto; max-width: 100%; height: auto; max-height: calc(100vh - 220px); }
   .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
            padding: 6px 12px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -120,10 +129,10 @@
       <button id="btn-reset" type="button">Reset all</button>
       <button id="btn-link" type="button">Copy link</button>
       <button id="btn-json" type="button" class="advanced">Copy params JSON</button>
-      <button id="btn-download" type="button" class="advanced">Download SVG</button>
     </div>
     <form id="controls" autocomplete="off"></form>
     <label class="adv-toggle"><input type="checkbox" id="show-advanced"> Show advanced options</label>
+    <p class="credit">by <a href="https://winslow.aero" target="_blank" rel="noopener">Sam Winslow</a> · <a href="https://github.com/samwinslow/runway-sight-picture" target="_blank" rel="noopener">github</a></p>
   </aside>
   <main>
     <nav class="tabs" role="tablist">
@@ -134,7 +143,15 @@
       <label><input type="checkbox" id="fit" checked> Fit to window</label>
     </nav>
     <div class="stage-wrap">
-      <div class="stage fit" id="stage"></div>
+      <div class="stage fit" id="stage">
+        <div class="frame">
+          <div id="view"></div>
+          <div class="below">
+            <p class="hint">Scroll to adjust distance to threshold</p>
+            <button id="btn-download" type="button">Download SVG</button>
+          </div>
+        </div>
+      </div>
       <div class="warnings" id="warnings" role="status" aria-live="polite"></div>
     </div>
   </main>
