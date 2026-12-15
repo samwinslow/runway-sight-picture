@@ -35,7 +35,9 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
   6076 ft per NM), holding the glidepath (height derived) or the height (glidepath derived).
 - **Visual glidepath aid**: Off / PAPI / VASI with 2 or 4 lights, its own glidepath angle (text box),
   side, position and spacing. Each unit is white when the eye is above its setting angle and red
-  below (PAPI 4: +30′/+10′/−10′/−30′; PAPI 2: ±15′; VASI near bar −15′, far bar +15′). The caption
+  below (PAPI 4: +30′/+10′/−10′/−30′; PAPI 2: ±15′; VASI near bar −15′, far bar +15′). The angle
+  is measured along the runway (lateral offset does not change it), so on a 3° PAPI the
+  transitions are at 3.5°, 3.17°, 2.83° and 2.5° from the light bar. The caption
   states what the eye sees. Lights are drawn to scale, with a configurable minimum drawn size.
 - Tabs: **Pilot's view** (perspective), **Top-down** (orthographic) and **Glyph sheet** (all
   ten designator digits, to scale).

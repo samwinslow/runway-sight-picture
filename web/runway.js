@@ -349,7 +349,10 @@
     }
     for (const u of units) {
       u.y = elev(u.z);
-      u.eyeDeg = deg(Math.atan2(eye[1] - u.y, Math.hypot(u.x - eye[0], u.z - eye[2])));
+      // Elevation in the vertical plane along the runway (the unit's aiming axis): the beam's
+      // red/white edge is horizontal, so the transition is a tilted plane and lateral offset
+      // does not change it. (Using slant ground distance would read low off to the side.)
+      u.eyeDeg = deg(Math.atan2(eye[1] - u.y, u.z - eye[2]));
       u.white = u.eyeDeg > u.set;
       if (u.z <= eye[2]) warnings.push('The eye is past the visual glidepath lights.');
     }
