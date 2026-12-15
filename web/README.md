@@ -19,7 +19,7 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
 - **Runway slope** (%, positive = rising away from the approach end). Eye height is measured
   above TDZE (highest point in the first 3,000 ft); the glidepath passes through the aim point on
   the sloped surface, so height = (distance + aim point) × tan(glidepath) + (aim elevation − TDZE).
-- **Stripes and markings** (below Designator). **Runway type** presets the rest: Visual = numbers
+- **Stripes and markings** (below the Designator (numbers) group). **Runway type** presets the rest: Visual = numbers
   and centerline only; Nonprecision adds threshold stripes; Precision adds touchdown-zone bars every
   500 ft (3, aiming point, 2, 2, 1, 1 per side) and the two aiming-point bars at 1,000 ft. Each
   can be changed afterwards. Threshold stripes: Off / Auto (count by width: 60 ft: 4, 75: 6,
