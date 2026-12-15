@@ -15,6 +15,9 @@ import math
 # ---------------- parameters ----------------
 H_FT        = 100.0    # eye height above runway (ft)
 GS_DEG      = 3.0       # glidepath angle (deg)
+ALONG_FT    = 908.1     # along-track distance: eye -> threshold, horizontal, along extended centerline (ft)
+SOLVE_FOR   = "ALONG_FT"  # which of H_FT / GS_DEG / ALONG_FT is derived from the other two
+                        # (its value above is ignored): H_FT = (ALONG_FT + AIM_FT) * tan(GS_DEG)
 CAM_PITCH_DEG = -2.0    # camera pitch re: true horizontal (parallel to ground plane), deg; negative = nose down;
                         # -GS_DEG = looking at aim point
 CAM_YAW_DEG = 0.0       # camera yaw re: runway centerline (deg); positive = nose right; applied before pitch
@@ -42,14 +45,27 @@ GLYPH_SCALE = 6.0       # glyph QA sheet scale (px per ft)
 EARTH_R_FT  = 20_902_231.0
 # --------------------------------------------
 
-g = math.radians(GS_DEG)
+# ---- resolve eye height / glidepath / along-track distance (exactly one is derived) ----
+if SOLVE_FOR == "ALONG_FT":
+    d_aim = H_FT / math.tan(math.radians(GS_DEG))   # horizontal distance to aim point
+    ALONG_FT = d_aim - AIM_FT
+elif SOLVE_FOR in ("H_FT", "GS_DEG"):
+    d_aim = ALONG_FT + AIM_FT
+    if d_aim <= 0:
+        raise ValueError("ALONG_FT puts the eye at or past the aim point")
+    if SOLVE_FOR == "H_FT":
+        H_FT = d_aim * math.tan(math.radians(GS_DEG))
+    else:
+        GS_DEG = math.degrees(math.atan2(H_FT, d_aim))
+else:
+    raise ValueError(f"SOLVE_FOR must be H_FT, GS_DEG or ALONG_FT, not {SOLVE_FOR!r}")
+
 pitch = math.radians(-CAM_PITCH_DEG)  # depression of line of sight below true horizontal (positive = down)
 yaw = math.radians(CAM_YAW_DEG)
 f = (W / 2) / math.tan(math.radians(HFOV_DEG) / 2)  # focal length in px
 cx, cy = W / 2, Hpx / 2
 
-d_aim = H_FT / math.tan(g)           # horizontal distance to aim point
-d_thr = d_aim - AIM_FT               # to threshold
+d_thr = d_aim - AIM_FT               # to threshold (= ALONG_FT)
 d_end = d_thr + RWY_LEN              # to departure end
 
 # camera basis (world: x right, y up, z forward along centerline)
@@ -163,7 +179,7 @@ HOOK = 0.10        # length of the 2/3/5 end hooks (box units, skeleton)
 
 GLYPHS = {
     "0": [_rect(0, 1)],
-    "1": [[(0.2, 0.88), (0.5, 1), (0.5, 0)]],
+    "1": [[(0.3, 0.88), (0.6, 1), (0.6, 0)]],
     "2": [[(0, 1 - HOOK), (0, 1), (1, 1), (1, 0.6), (0, 0.15), (0, 0), (1, 0)]],
     "3": [[(0, 1 - HOOK), (0, 1), (1, 1), (1, 0), (0, 0), (0, HOOK)], [(0.3, 0.5), (1, 0.5)]],
     "4": [[(0.75, 0), (0.75, 1), (0, 0.32), (1, 0.32)]],

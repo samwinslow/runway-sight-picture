@@ -12,6 +12,10 @@
   let params = RV.normalize(readHash());
   let view = ['perspective', 'plan', 'glyphs'].includes(store.get('rv.view')) ? store.get('rv.view') : 'perspective';
   let svgText = '';
+  let lastScene = null;
+  const APPROACH = ['H_FT', 'GS_DEG', 'ALONG_FT'];
+  const isDerived = key => key === params.SOLVE_FOR;
+  const counts = key => key !== 'SOLVE_FOR' && !isDerived(key) && params[key] !== RV.DEFAULTS[key];
 
   function readHash() {
     const q = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -19,10 +23,24 @@
     for (const p of RV.PARAMS) if (q.has(p.key)) out[p.key] = q.get(p.key);
     return out;
   }
+  // URL sync is debounced: replaceState on every slider frame is rate-limited by browsers
+  // (throws / drops updates) and churns history state. flushHash() writes immediately.
+  const HASH_DEBOUNCE_MS = 400;
+  let hashTimer = 0;
+  function scheduleHash() {
+    clearTimeout(hashTimer);
+    hashTimer = setTimeout(flushHash, HASH_DEBOUNCE_MS);
+  }
+  function flushHash() {
+    clearTimeout(hashTimer);
+    hashTimer = 0;
+    writeHash();
+  }
   function writeHash() {
     const q = new URLSearchParams();
-    for (const p of RV.PARAMS) if (params[p.key] !== p.def) q.set(p.key, params[p.key]);
+    for (const p of RV.PARAMS) if (!isDerived(p.key) && params[p.key] !== p.def) q.set(p.key, params[p.key]);
     const h = q.toString();
+    if (location.hash.replace(/^#/, '') === h) return;          // nothing to update
     history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
   }
 
@@ -85,7 +103,18 @@
     row.appendChild(label);
 
     let input, range = null;
-    if (p.type === 'text') {
+    if (p.type === 'choice') {
+      input = document.createElement('div');
+      input.className = 'seg'; input.setAttribute('role', 'radiogroup');
+      for (const [value, text] of p.options) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = text; b.dataset.value = value;
+        b.setAttribute('role', 'radio');
+        b.addEventListener('click', () => setSolveFor(value));
+        input.appendChild(b);
+      }
+      row.classList.add('choice');
+    } else if (p.type === 'text') {
       input = document.createElement('input'); input.type = 'text'; input.spellcheck = false;
       input.addEventListener('input', () => setParam(p.key, input.value, input));
     } else if (p.type === 'color') {
@@ -116,20 +145,38 @@
   function syncRow(key, except) {
     const { p, row, input, range } = rows[key];
     const v = params[key];
+    if (p.type === 'choice') {
+      for (const b of input.children) b.setAttribute('aria-checked', String(b.dataset.value === v));
+      return;
+    }
+    const derived = isDerived(key);
+    row.classList.toggle('derived', derived);
+    input.disabled = derived;
+    if (range) range.disabled = derived;
     if (input !== except) {
       if (p.type === 'color') input.value = expandHex(v);
       else if (p.type === 'text') input.value = v;
       else input.value = Number(v.toFixed(Math.max(decimals(p.step), 0) + 2));
     }
     if (range && range !== except) range.value = p.log ? toLog(p, v) : v;
-    row.classList.toggle('changed', v !== p.def);
+    row.classList.toggle('changed', counts(key));
   }
   function syncAll() {
     for (const k in rows) syncRow(k);
-    for (const det of document.querySelectorAll('#controls details')) {
-      const n = det._keys.filter(k => params[k] !== RV.DEFAULTS[k]).length;
-      det._count.textContent = n ? `${n} changed` : '';
-    }
+    for (const det of document.querySelectorAll('#controls details')) updateCount(det);
+  }
+  function updateCount(det) {
+    const n = det._keys.filter(counts).length;
+    det._count.textContent = n ? `${n} changed` : '';
+  }
+
+  // Switch which of height / glidepath / distance is derived. The values currently shown
+  // (including the derived one) carry over, so the picture does not jump.
+  function setSolveFor(key) {
+    if (lastScene) for (const k of APPROACH) params[k] = lastScene.P[k];
+    params = RV.normalize({ ...params, SOLVE_FOR: key });
+    syncAll();
+    schedule();
   }
 
   function setParam(key, value, source) {
@@ -138,9 +185,7 @@
     if (rows[key].p.type === 'color' && expandHex(next[key]) === expandHex(RV.DEFAULTS[key])) next[key] = RV.DEFAULTS[key];
     params = next;
     syncRow(key, source);
-    const det = rows[key].row.closest('details');
-    const n = det._keys.filter(k => params[k] !== RV.DEFAULTS[k]).length;
-    det._count.textContent = n ? `${n} changed` : '';
+    updateCount(rows[key].row.closest('details'));
     schedule();
   }
 
@@ -152,39 +197,24 @@
     requestAnimationFrame(() => { pending = false; render(); });
   }
 
-  const fmt = (x, d) => (Number.isFinite(x) ? x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
-
   function render() {
-    writeHash();
+    scheduleHash();
     const S = RV.compute(params);
+    lastScene = S;
+    showDerived(S);
     svgText = view === 'plan' ? RV.renderPlan(S) : view === 'glyphs' ? RV.renderGlyphSheet(S) : RV.renderPerspective(S);
     const stage = $('#stage');
     stage.innerHTML = svgText;
     stage.classList.toggle('tall', view === 'plan');
     $('#warnings').textContent = S.warnings.join('  ·  ');
+  }
 
-    const m = RV.metrics(S);
-    const items = [
-      ['Distance to aim point', `${fmt(m.distAimFt, 0)} ft (${fmt(m.distAimNm, 2)} NM)`],
-      ['Distance to threshold', `${fmt(m.distThrFt, 0)} ft`],
-      ['Threshold below horizon', `${fmt(m.thrBelowHorizonDeg, 2)}°`],
-      ['Threshold width', `${fmt(m.thrWidthDeg, 3)}°`],
-      ['Far end below horizon', `${fmt(m.endBelowHorizonDeg, 2)}°`],
-      ['Far end width', `${fmt(m.endWidthDeg, 3)}°`],
-      ['Runway vertical span', `${fmt(m.runwaySpanDeg, 2)}°`],
-      ['Horizon dip', `${fmt(m.dipDeg, 2)}°`],
-      ['Runway size in image', `${fmt(m.thrWidthPx, 1)} × ${fmt(m.runwayHeightPx, 1)} px`],
-      ['True-scale viewing distance', `${fmt(m.viewDistOverWidth, 3)} × width`],
-      ['Centerline stripes', String(m.centerlineStripes)],
-    ];
-    const box = $('#metrics');
-    box.replaceChildren(...items.map(([k, v]) => {
-      const d = document.createElement('div');
-      const s = document.createElement('span'); s.textContent = k;
-      const b = document.createElement('b'); b.textContent = v;
-      d.append(s, b);
-      return d;
-    }));
+  // The derived row shows the computed value (its input is disabled).
+  function showDerived(S) {
+    const { p, input, range } = rows[params.SOLVE_FOR];
+    const v = S.P[params.SOLVE_FOR];
+    input.value = Number(v.toFixed(decimals(p.step) + 2));
+    if (range) range.value = p.log ? toLog(p, v) : v;
   }
 
   // ---------------------------------------------------------------- actions
@@ -199,7 +229,9 @@
   }
 
   $('#btn-reset').addEventListener('click', () => { params = RV.normalize({}); syncAll(); schedule(); });
-  $('#btn-link').addEventListener('click', () => { writeHash(); copy(location.href, 'Link copied'); });
+  $('#btn-link').addEventListener('click', () => { flushHash(); copy(location.href, 'Link copied'); });
+  // don't lose the last change if the page is closed or reloaded inside the debounce window
+  window.addEventListener('pagehide', () => { if (hashTimer) flushHash(); });
   $('#btn-json').addEventListener('click', () => copy(JSON.stringify(params, null, 2), 'Params copied'));
   $('#btn-download').addEventListener('click', () => {
     const name = { perspective: 'runway_view.svg', plan: 'runway_plan.svg', glyphs: 'runway_glyphs.svg' }[view];
@@ -222,7 +254,10 @@
   $('#stage').classList.toggle('fit', fit.checked);
   fit.addEventListener('change', () => { $('#stage').classList.toggle('fit', fit.checked); store.set('rv.fit', fit.checked ? '1' : '0'); });
 
-  window.addEventListener('hashchange', () => { params = RV.normalize(readHash()); syncAll(); schedule(); });
+  window.addEventListener('hashchange', () => {   // URL edited by hand: it wins over any pending write
+    clearTimeout(hashTimer); hashTimer = 0;
+    params = RV.normalize(readHash()); syncAll(); schedule();
+  });
 
   buildControls();
   syncAll();

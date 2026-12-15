@@ -16,13 +16,19 @@
   'use strict';
 
   // ---------------------------------------------------------------- parameters
-  // type: 'number' (default), 'text', 'color'. min/max are hard limits; step drives the UI;
+  // type: 'number' (default), 'text', 'color', 'choice' (options: [value, label][]). min/max are hard limits; step drives the UI;
   // log: true gives the UI slider a logarithmic scale (for wide ranges).
   const PARAMS = [
+    { group: 'Eye & approach', key: 'SOLVE_FOR', label: 'Derived', type: 'choice', def: 'ALONG_FT',
+      options: [['ALONG_FT', 'Distance'], ['H_FT', 'Height'], ['GS_DEG', 'Glidepath']],
+      help: 'Which of eye height, glidepath angle and along-track distance is calculated from the other two.' },
     { group: 'Eye & approach', key: 'H_FT', label: 'Eye height', unit: 'ft', def: 100, min: 1, max: 20000, step: 1, log: true,
       help: 'Eye height above the runway plane.' },
     { group: 'Eye & approach', key: 'GS_DEG', label: 'Glidepath angle', unit: '°', def: 3.0, min: 0.5, max: 15, step: 0.1,
-      help: 'Sets the eye\'s distance from the aim point: d = H / tan(glidepath).' },
+      help: 'Angle from the aim point up to the eye. Height = (distance + aim point) × tan(glidepath).' },
+    { group: 'Eye & approach', key: 'ALONG_FT', label: 'Along-track distance', unit: 'ft',
+      def: 100 / Math.tan(3 * Math.PI / 180) - 1000, min: -5000, max: 200000, step: 1,
+      help: 'Horizontal distance from the eye to the threshold, along the extended centerline.' },
     { group: 'Eye & approach', key: 'AIM_FT', label: 'Aim point past threshold', unit: 'ft', def: 1000, min: 0, max: 5000, step: 10,
       help: 'Where the glidepath meets the runway.' },
     { group: 'Eye & approach', key: 'LAT_OFFSET_FT', label: 'Lateral offset', unit: 'ft', def: 0, min: -5000, max: 5000, step: 1,
@@ -88,6 +94,7 @@
     for (const p of PARAMS) {
       let v = input && Object.prototype.hasOwnProperty.call(input, p.key) ? input[p.key] : p.def;
       if (p.type === 'text') v = String(v);
+      else if (p.type === 'choice') v = p.options.some(([o]) => o === v) ? v : p.def;
       else if (p.type === 'color') v = COLOR_RE.test(String(v)) ? String(v) : p.def;
       else {
         v = Number(v);
@@ -133,7 +140,7 @@
     const { BOWL, ASC_LEAN, HOOK } = P;
     const G = {
       '0': [_rect(0, 1)],
-      '1': [[[0.2, 0.88], [0.5, 1], [0.5, 0]]],
+      '1': [[[0.3, 0.88], [0.6, 1], [0.6, 0]]],
       '2': [[[0, 1 - HOOK], [0, 1], [1, 1], [1, 0.6], [0, 0.15], [0, 0], [1, 0]]],
       '3': [[[0, 1 - HOOK], [0, 1], [1, 1], [1, 0], [0, 0], [0, HOOK]], [[0.3, 0.5], [1, 0.5]]],
       '4': [[[0.75, 0], [0.75, 1], [0, 0.32], [1, 0.32]]],
@@ -187,6 +194,36 @@
     return polys;
   }
 
+  // ---------------------------------------------------------- approach geometry
+  // Eye height H, glidepath angle and along-track distance (eye -> threshold) are tied by
+  // H = (along + AIM_FT) * tan(glidepath). SOLVE_FOR names the one derived from the other two.
+  const BY_KEY = Object.fromEntries(PARAMS.map(p => [p.key, p]));
+  function resolveApproach(P, warnings) {
+    let H = P.H_FT, gs = P.GS_DEG, along = P.ALONG_FT, d_aim;
+    if (P.SOLVE_FOR === 'ALONG_FT') {
+      d_aim = H / Math.tan(rad(gs));
+      along = d_aim - P.AIM_FT;
+    } else {
+      d_aim = along + P.AIM_FT;
+      if (d_aim < 1) {
+        warnings.push('Along-track distance puts the eye at or past the aim point; moved to 1 ft before it.');
+        d_aim = 1; along = d_aim - P.AIM_FT;
+      }
+      if (P.SOLVE_FOR === 'H_FT') H = d_aim * Math.tan(rad(gs));
+      else gs = deg(Math.atan2(H, d_aim));
+    }
+    const k = P.SOLVE_FOR, lim = BY_KEY[k];
+    const v = { H_FT: H, GS_DEG: gs, ALONG_FT: along }[k];
+    if (v < lim.min || v > lim.max) {
+      const c = Math.min(lim.max, Math.max(lim.min, v));
+      warnings.push(`Derived ${lim.label.toLowerCase()} (${pyG(v, 5)}${lim.unit === '°' ? '°' : ' ' + lim.unit}) is outside ${lim.min}–${lim.max}; clamped.`);
+      if (k === 'H_FT') { H = c; gs = deg(Math.atan2(H, d_aim)); }
+      else if (k === 'GS_DEG') { gs = c; d_aim = H / Math.tan(rad(gs)); along = d_aim - P.AIM_FT; }
+      else { along = c; d_aim = along + P.AIM_FT; gs = deg(Math.atan2(H, d_aim)); }
+    }
+    return { H, gs, along, d_aim };
+  }
+
   // -------------------------------------------------------------------- scene
   const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -197,14 +234,15 @@
     const P = normalize(input);
     const warnings = [];
 
-    const g = rad(P.GS_DEG);
+    const ap = resolveApproach(P, warnings);
+    P.H_FT = ap.H; P.GS_DEG = ap.gs; P.ALONG_FT = ap.along;   // P now holds the consistent triple
     const pitch = rad(-P.CAM_PITCH_DEG);         // depression of line of sight (positive = down)
     const yaw = rad(P.CAM_YAW_DEG);
     const W = P.W, Hpx = P.Hpx;
     const f = (W / 2) / Math.tan(rad(P.HFOV_DEG) / 2);
     const cx = W / 2, cy = Hpx / 2;
 
-    const d_aim = P.H_FT / Math.tan(g);
+    const d_aim = ap.d_aim;
     const d_thr = d_aim - P.AIM_FT;
     const d_end = d_thr + P.RWY_LEN;
 

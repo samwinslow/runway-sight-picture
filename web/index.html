@@ -44,22 +44,30 @@
        border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); text-align: right; }
   .row input[type=color] { width: 100%; height: 26px; padding: 0 2px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
   .help { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+  .row.choice { grid-template-columns: 1fr; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; border-radius: 0; padding: 4px 6px; font-size: 12.5px; background: var(--bg); color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-checked=true] { background: var(--accent); color: #fff; font-weight: 600; }
+  .row.derived label .name::after { content: "derived"; margin-left: 6px; font-size: 10.5px; font-weight: 600; color: var(--accent);
+       background: var(--accent-weak); padding: 1px 5px; border-radius: 4px; }
+  .row.derived input:disabled { opacity: 1; color: var(--accent); background: var(--accent-weak); border-style: dashed; }
+  .row.derived input[type=range]:disabled { opacity: .55; }
   nav.tabs { display: flex; gap: 2px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
   nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
   nav.tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
   nav.tabs .spacer { flex: 1; }
   nav.tabs label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; padding: 0 6px; }
-  .warnings { margin: 10px 16px 0; padding: 8px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); font-size: 12.5px; }
+  /* warnings float over the view (outside the scroll area) so they never shift the layout */
+  .stage-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .warnings { position: absolute; top: 10px; left: 26px; right: 26px; z-index: 2; pointer-events: none;
+              padding: 8px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); font-size: 12.5px;
+              box-shadow: 0 2px 8px rgba(0,0,0,.18); opacity: .96; }
   .warnings:empty { display: none; }
   .stage { flex: 1; overflow: auto; padding: 16px; background: var(--view-bg); min-height: 0; }
   .stage svg { display: block; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .stage.fit svg { width: 100%; height: auto; }
   .stage.fit.tall svg { width: auto; max-width: 100%; height: auto; max-height: calc(100vh - 220px); }
-  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 16px;
-             padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: 12px; }
-  .metrics div { display: flex; justify-content: space-between; gap: 8px; }
-  .metrics span { color: var(--muted); }
-  .metrics b { font: 600 12px var(--mono); }
   .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
            padding: 6px 12px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
@@ -91,9 +99,10 @@
       <span class="spacer"></span>
       <label><input type="checkbox" id="fit" checked> Fit to window</label>
     </nav>
-    <div class="warnings" id="warnings"></div>
-    <div class="stage fit" id="stage"></div>
-    <div class="metrics" id="metrics"></div>
+    <div class="stage-wrap">
+      <div class="stage fit" id="stage"></div>
+      <div class="warnings" id="warnings" role="status" aria-live="polite"></div>
+    </div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
