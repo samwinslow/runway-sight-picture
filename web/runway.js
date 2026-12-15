@@ -132,7 +132,7 @@
       step: 1, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Between adjacent light units across the runway.' },
     { group: 'Visual glidepath aid', key: 'VASI_BAR_SEP_FT', label: 'VASI bar separation', unit: 'ft', def: 700, min: 100, max: 2000,
       step: 10, activeIf: P => P.VGSI_TYPE === 'VASI' },
-    { group: 'Visual glidepath aid', key: 'VGSI_LIGHT_FT', label: 'Light size', unit: 'ft', def: 2, min: 0.1, max: 20,
+    { group: 'Visual glidepath aid', key: 'VGSI_LIGHT_FT', label: 'Light size', unit: 'ft', def: 4, min: 0.1, max: 20,
       step: 0.1, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Apparent diameter of each light, drawn to scale.' },
     { group: 'Visual glidepath aid', key: 'VGSI_MIN_PX', label: 'Minimum drawn size', unit: 'px', def: 2, min: 0, max: 20,
       step: 0.5, activeIf: P => P.VGSI_TYPE !== 'OFF', help: 'Lights smaller than this are drawn at this diameter so they stay visible.' },

@@ -22,7 +22,12 @@
   let lastScene = null;
   const APPROACH = ['H_FT', 'GS_DEG', 'ALONG_FT'];
   const isDerived = key => key === params.SOLVE_FOR;
-  const counts = key => key !== 'SOLVE_FOR' && !isDerived(key) && params[key] !== RV.DEFAULTS[key];
+  // "at default": numbers within a relative 1e-12 (so 908.113668772821 ≈ 100/tan 3° − 1000)
+  const isDefault = key => {
+    const v = params[key], d = RV.DEFAULTS[key];
+    return typeof v === 'number' && typeof d === 'number' ? Math.abs(v - d) <= 1e-12 * Math.max(1, Math.abs(d)) : v === d;
+  };
+  const counts = key => key !== 'SOLVE_FOR' && !isDerived(key) && !isDefault(key);
   const hasDependents = new Set(RV.PARAMS.filter(p => p.activeIf).map(p => p.group));
 
   function readHash() {
@@ -46,7 +51,7 @@
   }
   function writeHash() {
     const q = new URLSearchParams();
-    for (const p of RV.PARAMS) if (!isDerived(p.key) && params[p.key] !== p.def) q.set(p.key, params[p.key]);
+    for (const p of RV.PARAMS) if (!isDerived(p.key) && !isDefault(p.key)) q.set(p.key, params[p.key]);
     const h = q.toString();
     if (location.hash.replace(/^#/, '') === h) return;          // nothing to update
     history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
@@ -71,7 +76,8 @@
       if (!groups.has(p.group)) groups.set(p.group, []);
       groups.get(p.group).push(p);
     }
-    const openGroups = new Set(JSON.parse(store.get('rv.open') || '["Eye & approach","Camera"]'));
+    const openGroups = new Set(JSON.parse(store.get('rv.open') || '["Quick presets","Eye & approach","Camera"]'));
+    form.appendChild(buildPresets(openGroups));
     for (const [name, list] of groups) {
       const det = document.createElement('details');
       if (ADVANCED_GROUPS.has(name)) det.classList.add('advanced');
@@ -93,6 +99,36 @@
       det._count = count; det._keys = list.map(p => p.key);
       form.appendChild(det);
     }
+  }
+
+  // "Quick presets": one button per entry in presets.js; applies the whole parameter set.
+  function buildPresets(openGroups) {
+    const name = 'Quick presets';
+    const det = document.createElement('details');
+    det.open = openGroups.has(name);
+    det.addEventListener('toggle', () => {
+      det.open ? openGroups.add(name) : openGroups.delete(name);
+      store.set('rv.open', JSON.stringify([...openGroups]));
+    });
+    const sum = document.createElement('summary');
+    sum.textContent = name;
+    const list = document.createElement('div');
+    list.className = 'presets';
+    for (const pr of window.RunwayPresets || []) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = pr.name;
+      b.addEventListener('click', () => {
+        stopAnim();
+        params = RV.normalize(pr.params);
+        syncAll();
+        schedule();
+        toast(`Applied “${pr.name}”`);
+      });
+      list.appendChild(b);
+    }
+    det.append(sum, list);
+    det._count = document.createElement('span'); det._keys = [];   // so syncAll can treat it like a group
+    return det;
   }
 
   function buildRow(p) {
@@ -281,7 +317,10 @@
   function syncAnimRow() {
     if (!animBtn) return;
     const allowed = params.SOLVE_FOR !== 'ALONG_FT';
-    animBtn.textContent = anim ? 'Stop' : 'Animate distance to 0';
+    // play ▶ / stop ■ icons (static inline SVG, inherit the button color)
+    animBtn.innerHTML = anim
+      ? '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1"/></svg><span>Stop</span>'
+      : '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z"/></svg><span>Animate distance to 0</span>';
     animBtn.disabled = !anim && (!allowed || params.ALONG_FT <= 0);
     animBtn.classList.toggle('running', !!anim);
     animBtn.closest('.row').classList.toggle('inactive', !allowed);

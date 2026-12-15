@@ -6,6 +6,8 @@ Port of `../runway_view.py` with every attribute configurable. No dependencies, 
 
 Open `index.html` directly in a browser (works from `file://`; no server needed).
 
+- **Quick presets** (top of the sidebar) apply a whole parameter set in one click. Presets live in
+  `presets.js`; add an entry (name + params, e.g. from **Copy params JSON**) to add a button.
 - **Show advanced options** (bottom of the sidebar, remembered per browser) reveals the
   centerline, digit size/spacing/strokes, glyph shape, horizon, top-down and glyph-sheet settings,
   the Glyph sheet tab, and the Copy params JSON / Download SVG buttons. Hidden settings still apply.
@@ -54,7 +56,7 @@ precision.
 
 - `runway.js`: parameter definitions, geometry, typeface and SVG rendering (browser global
   `RunwayView`, or `require('./runway.js')` in Node).
-- `app.js`, `index.html`: the interactive page.
+- `app.js`, `index.html`: the interactive page; `presets.js`: the Quick presets.
 - `cli.js`: Node command-line renderer.
 
 ## Differences from the Python script

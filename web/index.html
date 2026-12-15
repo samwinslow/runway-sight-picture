@@ -47,6 +47,8 @@
   .row.choice { grid-template-columns: 1fr; }
   .row.choice .help { margin-bottom: 4px; }
   .row.inactive { opacity: .45; }
+  .presets { display: grid; gap: 6px; padding: 6px 0 4px; }
+  .presets button { text-align: left; font-weight: 600; color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
   /* advanced options keep their place in the layout but are hidden until toggled on */
   body:not(.show-advanced) .advanced { display: none !important; }
   .adv-toggle { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 0 0;
@@ -55,6 +57,8 @@
   .row.anim { grid-template-columns: 1fr; padding-top: 0; }
   .row.anim button { width: 100%; font-weight: 600; color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
   .row.anim button.running { color: #fff; background: var(--accent); }
+  .row.anim button { display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .row.anim .ico { width: 11px; height: 11px; fill: currentColor; flex: none; }
   .row.anim button:disabled { color: var(--muted); border-color: var(--line); background: var(--bg); cursor: default; }
   .row.anim .help { display: block; }
   .row.inactive .help { display: none; }
@@ -137,6 +141,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <script src="runway.js"></script>
+<script src="presets.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
