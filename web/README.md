@@ -9,7 +9,7 @@ Open `index.html` directly in a browser (works from `file://`; no server needed)
 - Every parameter has a slider and a number box, grouped in the sidebar. Changed values are
   highlighted and have a ↺ reset.
 - Eye height, glidepath angle and along-track distance (eye to threshold) are tied by
-  height = (distance + aim point) × tan(glidepath). **Derived** picks which one is calculated
+  height = (distance + aim point) × tan(glidepath). **Position Options** picks which one is calculated
   from the other two; its row is locked and shows the computed value.
 - Tabs: **Pilot's view** (perspective), **Top-down** (orthographic) and **Glyph sheet** (all
   ten designator digits, to scale).

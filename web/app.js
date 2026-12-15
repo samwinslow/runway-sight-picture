@@ -108,7 +108,10 @@
       input.className = 'seg'; input.setAttribute('role', 'radiogroup');
       for (const [value, text] of p.options) {
         const b = document.createElement('button');
-        b.type = 'button'; b.textContent = text; b.dataset.value = value;
+        b.type = 'button'; b.dataset.value = value;
+        const nm = document.createElement('span'); nm.className = 'opt'; nm.textContent = text;
+        const tag = document.createElement('span'); tag.className = 'tag';
+        b.append(nm, tag);
         b.setAttribute('role', 'radio');
         b.addEventListener('click', () => setSolveFor(value));
         input.appendChild(b);
@@ -135,9 +138,11 @@
       }
     }
     input.id = id;
+    const help = p.help ? Object.assign(document.createElement('div'), { className: 'help', textContent: p.help }) : null;
+    if (help && p.type === 'choice') row.appendChild(help);      // choice: help sits between label and control
     row.appendChild(input);
     if (range) row.appendChild(range);
-    if (p.help) { const h = document.createElement('div'); h.className = 'help'; h.textContent = p.help; row.appendChild(h); }
+    if (help && p.type !== 'choice') row.appendChild(help);
     rows[p.key] = { p, row, input, range };
     return row;
   }
@@ -146,7 +151,11 @@
     const { p, row, input, range } = rows[key];
     const v = params[key];
     if (p.type === 'choice') {
-      for (const b of input.children) b.setAttribute('aria-checked', String(b.dataset.value === v));
+      for (const b of input.children) {
+        const on = b.dataset.value === v;
+        b.setAttribute('aria-checked', String(on));
+        b.querySelector('.tag').textContent = on ? 'derived' : 'adjustable';
+      }
       return;
     }
     const derived = isDerived(key);
