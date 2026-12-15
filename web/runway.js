@@ -22,28 +22,28 @@
   const PARAMS = [
     { group: 'Eye & approach', key: 'SOLVE_FOR', label: 'Position Options', type: 'choice', def: 'H_FT',
       options: [['ALONG_FT', 'Distance'], ['H_FT', 'Height'], ['GS_DEG', 'Glidepath']],
-      help: 'Choose which of eye height, glidepath angle and along-track distance is calculated from the other two.' },
+      help: 'Choose which of eye height, glidepath angle and distance to threshold is calculated from the other two.' },
     { group: 'Eye & approach', key: 'H_FT', label: 'Eye height', unit: 'ft', def: 100, min: 1, max: 20000, step: 1, log: true,
-      help: 'Eye height above TDZE (touchdown zone elevation: highest point of the first 3,000 ft of runway).' },
+      help: 'Eye height above TDZE (touchdown zone elevation).' },
     { group: 'Eye & approach', key: 'GS_DEG', label: 'Glidepath angle', unit: '°', def: 3.0, min: 0.1, max: 15, step: 0.1,
-      help: 'Angle from the aim point up to the eye. Height = (distance + aim point) × tan(glidepath).' },
-    { group: 'Eye & approach', key: 'ALONG_FT', label: 'Along-track distance', unit: 'ft',
+      help: 'Angle from the aim point up to the eye.' },
+    { group: 'Eye & approach', key: 'ALONG_FT', label: 'Distance to threshold', unit: 'ft',
       def: 100 / Math.tan(3 * Math.PI / 180) - 1000, min: -5000, max: 6076 * 5, step: 1,
       help: 'Horizontal distance from the eye to the threshold, along the extended centerline.' },
     { group: 'Eye & approach', key: 'ANIM_KT', label: 'Animation ground speed', unit: 'kt', def: 70, min: 1, max: 600, step: 1,
       noSlider: true, multipliers: [0.5, 2], activeIf: P => P.SOLVE_FOR !== 'ALONG_FT',
-      help: 'Closing speed for “Animate distance to 0” (6076 ft per nautical mile).' },
+      help: '' },
     { group: 'Eye & approach', key: 'AIM_FT', label: 'Aim point past threshold', unit: 'ft', def: 1000, min: 0, max: 5000, step: 10,
-      help: 'Where the glidepath meets the runway.' },
+      help: '' },
     { group: 'Eye & approach', key: 'LAT_OFFSET_FT', label: 'Lateral offset', unit: 'ft', def: 0, min: -5000, max: 5000, step: 1,
       help: 'Eye offset from the extended centerline. Positive = right.' },
 
     { group: 'Camera', key: 'CAM_PITCH_DEG', label: 'Pitch', unit: '°', def: -2.0, min: -85, max: 85, step: 0.1,
-      help: 'Re: true horizontal (parallel to the ground plane). Negative = nose down; −glidepath looks at the aim point.' },
+      help: '' },
     { group: 'Camera', key: 'CAM_YAW_DEG', label: 'Yaw', unit: '°', def: 0, min: -90, max: 90, step: 0.1,
-      help: 'Re: runway centerline. Positive = nose right. Applied before pitch; no roll.' },
+      help: '' },
     { group: 'Camera', key: 'HFOV_DEG', label: 'Horizontal FOV', unit: '°', def: 60, min: 5, max: 150, step: 1,
-      help: 'Horizontal field of view of the perspective image.' },
+      help: '' },
 
     { group: 'Image', key: 'W', label: 'Width', unit: 'px', def: 1600, min: 200, max: 6000, step: 10 },
     { group: 'Image', key: 'Hpx', label: 'Height', unit: 'px', def: 900, min: 200, max: 6000, step: 10 },
@@ -306,7 +306,7 @@
     } else {
       d_aim = along + P.AIM_FT;
       if (d_aim < 1) {
-        warnings.push('Along-track distance puts the eye at or past the aim point; moved to 1 ft before it.');
+        warnings.push('Distance to threshold puts the eye at or past the aim point; moved to 1 ft before it.');
         d_aim = 1; along = d_aim - P.AIM_FT;
       }
       if (P.SOLVE_FOR === 'H_FT') H = d_aim * Math.tan(rad(gs)) + k;
@@ -597,12 +597,14 @@
     const yg = Math.min(Hpx, Math.max(0, S.y_vis_hor));
     A(`<rect width="${W}" height="${Hpx}" fill="${P.COL_SKY}"/>`);
     A(`<rect y="${fx(yg, 2)}" width="${W}" height="${fx(Hpx - yg, 2)}" fill="${P.COL_GROUND}"/>`);
+    A('<g class="advanced">');   // descriptive overlays: shown only with "Show advanced options"
     A(`<line x1="0" x2="${W}" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" ` +
       `stroke-dasharray="6 5" stroke-width="1"/>`);
     A(`<text x="${W - 12}" y="${fx(S.y_eye_level - 6, 1)}" text-anchor="end" font-size="13" fill="${ink.eye}">` +
       `eye level (0°)</text>`);
     A(`<text x="${W - 12}" y="${fx(S.y_vis_hor + 17, 1)}" text-anchor="end" font-size="13" fill="${ink.vis}">` +
       `visible horizon (dip ${fx(S.dip, 2)}°)</text>`);
+    A('</g>');
 
     // pitch scale (left): angle re: line of sight, exact gnomonic spacing f*tan(e)
     const halfV = deg(Math.atan((Hpx / 2) / f));
@@ -615,9 +617,11 @@
         if (e % 5 === 0) A(`<text x="20" y="${fx(y + 4, 1)}" font-size="12" fill="${ink.main}">${Math.abs(e)}°</text>`);
       }
     }
+    A('<g class="advanced">');
     A(`<line x1="0" x2="16" y1="${fx(S.y_eye_level, 2)}" y2="${fx(S.y_eye_level, 2)}" stroke="${ink.eye}" stroke-width="2"/>`);
     A(`<text x="58" y="${fx(S.y_eye_level - 6, 1)}" font-size="12" font-weight="bold" fill="${ink.eye}">` +
       `${signed(P.CAM_PITCH_DEG, 1)}° (camera pitch)</text>`);
+    A('</g>');
 
     // azimuth scale (bottom)
     const K = Math.ceil(P.HFOV_DEG / 2);
@@ -634,8 +638,10 @@
 
     A(runwaySvg(S, S.projPoly, S.projLight));
 
+    A('<g class="advanced">');
     captionLines(S).forEach((t, i) =>
       A(`<text x="60" y="${Hpx - 110 + i * 18}" font-size="13" fill="${ink.cap}">${t}</text>`));
+    A('</g>');
     A('</svg>');
     return o.join('\n');
   }
