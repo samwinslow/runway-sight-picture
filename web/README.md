@@ -1,0 +1,44 @@
+# Runway sight picture (JavaScript)
+
+Port of `../runway_view.py` with every attribute configurable. No dependencies, no build step.
+
+## Interactive page
+
+Open `index.html` directly in a browser (works from `file://`; no server needed).
+
+- Every parameter has a slider and a number box, grouped in the sidebar. Changed values are
+  highlighted and have a ↺ reset.
+- Tabs: **Pilot's view** (perspective), **Top-down** (orthographic) and **Glyph sheet** (all
+  ten designator digits, to scale).
+- Key angles (threshold and far-end depression and width, distances, horizon dip) update live
+  below the view.
+- **Copy link** puts the current settings in the URL; **Download SVG** saves the current view.
+
+The perspective image is exact when viewed with its width W at a distance of
+0.866 × W (for the default 60° FOV; shown in the caption for any FOV).
+
+## Command line
+
+```
+node cli.js [--out DIR] [--params file.json] [--KEY=value ...]
+node cli.js --help          # list every parameter with its default
+```
+
+Writes `runway_view.svg`, `runway_plan.svg` and `runway_glyphs.svg`, and prints the caption
+angles. With the same parameters the output matches the Python script's to the printed
+precision.
+
+## Files
+
+- `runway.js`: parameter definitions, geometry, typeface and SVG rendering (browser global
+  `RunwayView`, or `require('./runway.js')` in Node).
+- `app.js`, `index.html`: the interactive page.
+- `cli.js`: Node command-line renderer.
+
+## Differences from the Python script
+
+- Ground polygons are clipped at a near plane before projection, so the eye can be past the
+  threshold or over the runway without breaking the drawing.
+- Azimuth and pitch scale ticks are generated for the actual field of view, and only ticks
+  inside the image are drawn.
+- Designator characters other than 0–9 are skipped with a warning instead of raising an error.

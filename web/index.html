@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runway Sight Picture</title>
+<style>
+  :root {
+    --bg: #f6f7f8; --panel: #ffffff; --text: #1b1f23; --muted: #5f6b76; --line: #dde1e5;
+    --accent: #1f6feb; --accent-weak: #e7f0fe; --warn-bg: #fff4d6; --warn-text: #6b4e00;
+    --view-bg: #e9ecef; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15181b; --panel: #1d2125; --text: #e6e8ea; --muted: #9aa4ad; --line: #30363c;
+      --accent: #5a9cff; --accent-weak: #1d2a3d; --warn-bg: #3a3014; --warn-text: #f1d58a; --view-bg: #24292e;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .app { display: grid; grid-template-columns: 360px 1fr; height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 16px 24px; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  details { border-top: 1px solid var(--line); padding: 6px 0; }
+  summary { cursor: pointer; font-weight: 600; padding: 4px 0; list-style: none; display: flex; align-items: center; gap: 6px; }
+  summary::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; }
+  details[open] > summary::before { content: "▾"; }
+  summary .count { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--accent); }
+  .row { display: grid; grid-template-columns: 1fr 92px; gap: 2px 8px; align-items: center; padding: 5px 0; }
+  .row label { font-size: 13px; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .row label .unit { color: var(--muted); font-size: 11px; }
+  .row.changed label .name { color: var(--accent); font-weight: 600; }
+  .row .reset { visibility: hidden; border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 12px; }
+  .row.changed .reset { visibility: visible; }
+  .row input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+  .row input[type=number], .row input[type=text] { width: 100%; font: 13px var(--mono); padding: 3px 5px;
+       border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); text-align: right; }
+  .row input[type=color] { width: 100%; height: 26px; padding: 0 2px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+  .help { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+  nav.tabs { display: flex; gap: 2px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
+  nav.tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  nav.tabs .spacer { flex: 1; }
+  nav.tabs label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; padding: 0 6px; }
+  .warnings { margin: 10px 16px 0; padding: 8px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); font-size: 12.5px; }
+  .warnings:empty { display: none; }
+  .stage { flex: 1; overflow: auto; padding: 16px; background: var(--view-bg); min-height: 0; }
+  .stage svg { display: block; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .stage.fit svg { width: 100%; height: auto; }
+  .stage.fit.tall svg { width: auto; max-width: 100%; height: auto; max-height: calc(100vh - 220px); }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 16px;
+             padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+  .metrics div { display: flex; justify-content: space-between; gap: 8px; }
+  .metrics span { color: var(--muted); }
+  .metrics b { font: 600 12px var(--mono); }
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+           padding: 6px 12px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; height: auto; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); max-height: none; }
+    .stage { min-height: 60vh; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Runway sight picture</h1>
+    <p class="sub">Exact rectilinear projection of a runway on approach. Every value is configurable.</p>
+    <div class="actions">
+      <button id="btn-reset" type="button">Reset all</button>
+      <button id="btn-link" type="button">Copy link</button>
+      <button id="btn-json" type="button">Copy params JSON</button>
+      <button id="btn-download" type="button">Download SVG</button>
+    </div>
+    <form id="controls" autocomplete="off"></form>
+  </aside>
+  <main>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="perspective" aria-selected="true">Pilot's view</button>
+      <button role="tab" data-view="plan" aria-selected="false">Top-down</button>
+      <button role="tab" data-view="glyphs" aria-selected="false">Glyph sheet</button>
+      <span class="spacer"></span>
+      <label><input type="checkbox" id="fit" checked> Fit to window</label>
+    </nav>
+    <div class="warnings" id="warnings"></div>
+    <div class="stage fit" id="stage"></div>
+    <div class="metrics" id="metrics"></div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script src="runway.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

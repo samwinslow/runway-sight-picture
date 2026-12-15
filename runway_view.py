@@ -18,7 +18,7 @@ GS_DEG      = 3.0       # glidepath angle (deg)
 CAM_PITCH_DEG = -2.0    # camera pitch re: true horizontal (parallel to ground plane), deg; negative = nose down;
                         # -GS_DEG = looking at aim point
 CAM_YAW_DEG = 0.0       # camera yaw re: runway centerline (deg); positive = nose right; applied before pitch
-LAT_OFFSET_FT = 5.0     # eye's horizontal offset from extended centerline (ft); positive = right of centerline
+LAT_OFFSET_FT = 0.0     # eye's horizontal offset from extended centerline (ft); positive = right of centerline
 AIM_FT      = 1000.0    # aim point distance past threshold (ft); glidepath meets runway here
 RWY_LEN     = 5000.0    # ft
 RWY_WID     = 75.0      # ft
